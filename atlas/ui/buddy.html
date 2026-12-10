@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="icon" href="/favicon.ico">
+<title>Yuna Buddy</title>
+<style>
+/* NOTE: never use the colour #F0F0F0 here: it is the see-through key colour of the buddy window. */
+:root{--ink:#f3f2ff;--muted:#b9b6e6;--glass:rgba(24,22,56,.92);--line:rgba(255,255,255,.12);--a1:#8b7bff;--a2:#5ad1ff;--pink:#ff8fc7}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:transparent;overflow:hidden;font-family:"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;color:var(--ink);user-select:none}
+#root{position:absolute;inset:0}
+/* keyed = inside the floating window */
+html.keyed{--glass:rgb(24,22,56)}  /* solid panels in the floating window (nothing shows through) */
+
+/* ---------- the character ---------- */
+#buddyWrap{position:absolute;right:14px;bottom:10px;width:94px;height:106px;cursor:pointer}
+#shadow{position:absolute;left:20px;bottom:2px;width:54px;height:9px;border-radius:50%;background:rgba(0,0,0,.28);filter:blur(4px);animation:sh 3.6s ease-in-out infinite}
+@keyframes sh{50%{transform:scaleX(.82);opacity:.7}}
+#buddy{position:absolute;left:0;top:0;width:94px;height:100px;overflow:visible;animation:breathe 3.6s ease-in-out infinite;transform-origin:50% 90%}
+@keyframes breathe{0%,100%{transform:translateY(0) scale(1,1)}50%{transform:translateY(-6px) scale(1.02,.98)}}
+#buddy .lid{transform-box:fill-box;transform-origin:center;animation:blink 5.5s infinite}
+@keyframes blink{0%,93%,100%{transform:scaleY(1)}95.5%{transform:scaleY(.08)}}
+#buddy .pupil{transition:transform .12s ease-out}
+#buddy .mouth{transform-box:fill-box;transform-origin:50% 0%;transition:transform .06s}
+#buddy .sprout{transform-box:fill-box;transform-origin:50% 100%;animation:sway 4s ease-in-out infinite}
+@keyframes sway{50%{transform:rotate(9deg)}}
+#buddy .arm{transform-box:fill-box;transform-origin:85% 15%}
+#buddyWrap:hover #buddy .armR{animation:wave .9s ease-in-out 2}
+@keyframes wave{25%{transform:rotate(-28deg)}75%{transform:rotate(14deg)}}
+#buddy .happy{opacity:0;transition:opacity .2s}
+#buddy .ring{opacity:0;transform-box:fill-box;transform-origin:center}
+#buddy .spark{opacity:0}
+/* moods */
+.listen #buddy .ring{animation:ring 1.3s ease-out infinite}.listen #buddy .ring2{animation-delay:.65s}
+@keyframes ring{0%{opacity:.9;transform:scale(.7)}100%{opacity:0;transform:scale(1.6)}}
+.listen #buddy .body{filter:url(#glowPink)}
+.think #buddy{animation:breathe 1.8s ease-in-out infinite}
+.think #buddy .spark{animation:spark 1.4s ease-in-out infinite}.think #buddy .spark:nth-of-type(2){animation-delay:.45s}.think #buddy .spark:nth-of-type(3){animation-delay:.9s}
+@keyframes spark{0%,100%{opacity:0;transform:translateY(4px) scale(.6)}50%{opacity:1;transform:translateY(-4px) scale(1)}}
+.happy #buddy .eyes{opacity:0}.happy #buddy .happy{opacity:1}
+.happy #buddy{animation:hop .55s ease 2}
+@keyframes hop{40%{transform:translateY(-16px) scale(.97,1.04)}70%{transform:translateY(0) scale(1.04,.96)}}
+.oops #buddy .sweat{opacity:1}
+
+/* little status bubble next to the buddy */
+#bubble{position:absolute;right:108px;bottom:62px;max-width:210px;padding:9px 12px;border-radius:14px 14px 4px 14px;background:var(--glass);
+  border:1px solid var(--line);font-size:13px;line-height:1.35;box-shadow:0 8px 24px rgba(0,0,0,.35);opacity:0;transform:translateY(6px);
+  transition:all .25s;pointer-events:none}
+#bubble.show{opacity:1;transform:none}
+
+/* hover toolbar */
+#tools{position:absolute;inset:0;pointer-events:none}
+#tools .tb{position:absolute;opacity:0;transform:scale(.4);transition:opacity .18s,transform .22s cubic-bezier(.3,1.5,.6,1);pointer-events:none}
+#root.hover #tools .tb{opacity:1;transform:none;pointer-events:auto}
+#root.hover #tools .tb:nth-child(2){transition-delay:.03s}#root.hover #tools .tb:nth-child(3){transition-delay:.06s}
+#root.hover #tools .tb:nth-child(4){transition-delay:.09s}#root.hover #tools .tb:nth-child(5){transition-delay:.12s}
+#root.hover #bubble{opacity:0}
+.tb .tip{position:absolute;bottom:42px;left:50%;transform:translateX(-50%);white-space:nowrap;font-size:11.5px;padding:3px 8px;border-radius:8px;
+  background:var(--glass);border:1px solid var(--line);opacity:0;transition:opacity .15s;pointer-events:none}
+.tb:hover .tip{opacity:1}
+.tb.talk{background:linear-gradient(135deg,#ff8fc7,#ff5fa8)} .tb.type{background:linear-gradient(135deg,#7d6cff,#4f8dff)}
+.tb{width:38px;height:38px;border-radius:50%;border:1px solid var(--line);background:var(--glass);display:grid;place-items:center;cursor:pointer;
+  box-shadow:0 6px 16px rgba(0,0,0,.3);transition:transform .12s}
+#root.hover #tools .tb:hover{transform:scale(1.12);border-color:var(--a2)} .tb svg{width:17px;height:17px;fill:#fff}
+.tb.on{background:#ff5fa8}
+
+/* click chooser: type or talk */
+#choose{position:absolute;right:108px;bottom:24px;display:flex;flex-direction:column;gap:6px;opacity:0;transform:translateX(8px) scale(.96);transition:all .18s;pointer-events:none}
+#root.choosing #choose{opacity:1;transform:none;pointer-events:auto}
+#root.choosing #bubble{opacity:0}
+.ch{display:flex;align-items:center;gap:8px;padding:8px 14px 8px 10px;border-radius:14px;border:1px solid var(--line);background:var(--glass);color:var(--ink);
+  font:inherit;font-size:13.5px;cursor:pointer;box-shadow:0 8px 20px rgba(0,0,0,.35);white-space:nowrap;transition:transform .12s}
+.ch:hover{transform:translateX(-3px);border-color:var(--a2)} .ch svg{width:18px;height:18px;fill:#fff}
+.ch .ic{width:28px;height:28px;border-radius:9px;display:grid;place-items:center;background:linear-gradient(135deg,#7d6cff,#4f8dff)}
+.ch.talk .ic{background:linear-gradient(135deg,#ff8fc7,#ff5fa8)}
+/* minimized: just a small face in the corner; click it to bring Yuna back */
+#root.mini #panel,#root.mini #tools,#root.mini #bubble,#root.mini #choose{display:none}
+#root.mini #buddyWrap{transform:scale(.5);transform-origin:100% 100%}
+/* chat panel */
+#panel{position:absolute;right:12px;bottom:160px;width:360px;max-height:330px;display:flex;flex-direction:column;border-radius:18px;
+  background:var(--glass);border:1px solid var(--line);box-shadow:0 16px 40px rgba(0,0,0,.45);opacity:0;transform:translateY(10px) scale(.98);
+  transform-origin:100% 100%;transition:all .22s;pointer-events:none}
+#root.open #panel{opacity:1;transform:none;pointer-events:auto}
+#log{flex:1;overflow-y:auto;padding:12px 12px 4px;display:flex;flex-direction:column;gap:8px;user-select:text;min-height:60px}
+#log::-webkit-scrollbar{width:6px}#log::-webkit-scrollbar-thumb{background:rgba(255,255,255,.18);border-radius:6px}
+.m{max-width:88%;font-size:13.5px;line-height:1.45;padding:8px 11px;border-radius:14px;white-space:pre-wrap;word-wrap:break-word}
+.me{align-self:flex-end;background:linear-gradient(135deg,#6b57ff,#4f8dff);border-radius:14px 14px 4px 14px}
+.at{align-self:flex-start;background:rgba(255,255,255,.07);border:1px solid var(--line);border-radius:14px 14px 14px 4px}
+.at .st{color:var(--muted);font-style:italic}
+.at .row{display:flex;gap:6px;margin-top:6px}
+.mini{font-size:11.5px;padding:3px 8px;border-radius:8px;border:1px solid var(--line);background:rgba(255,255,255,.06);color:var(--ink);cursor:pointer}
+.mini:hover{border-color:var(--a2)}
+.empty{color:var(--muted);font-size:13px;text-align:center;padding:14px 6px}
+#bar{display:flex;gap:6px;padding:8px;border-top:1px solid var(--line)}
+#inp{flex:1;background:rgba(0,0,0,.25);border:1px solid var(--line);border-radius:12px;color:var(--ink);font:inherit;font-size:13.5px;padding:8px 10px;outline:none}
+#inp:focus{border-color:var(--a1)}
+.rb{width:36px;height:36px;border-radius:11px;border:none;cursor:pointer;display:grid;place-items:center;background:rgba(255,255,255,.1)}
+.rb svg{width:17px;height:17px;fill:#fff}.rb.send{background:linear-gradient(135deg,#7d6cff,#4f8dff)}.rb.on{background:#ff5fa8}
+.draft{margin-top:6px;padding:8px;border-radius:10px;background:#1b1a40;border:1px solid rgba(139,123,255,.6)}
+.draft input,.draft textarea{width:100%;background:#121130;border:1px solid var(--line);border-radius:8px;color:var(--ink);font:inherit;font-size:12.5px;padding:6px 8px;margin-top:4px;outline:none}
+.draft textarea{min-height:70px;resize:vertical}
+.draft .lbl{font-size:11px;color:var(--muted);margin-top:4px}
+.draft .send{background:linear-gradient(135deg,#5ee6a8,#2fb6ff);color:#0c1430;font-weight:700;border:none}
+</style>
+</head>
+<body>
+<div id="root">
+  <div id="panel">
+    <div id="log"><div class="empty">Hi! Click me and talk, or type here.<br>I can open things, write, research, play music and draft messages.</div></div>
+    <div id="bar">
+      <input id="inp" placeholder="Ask Pari…" autocomplete="off">
+      <button class="rb" id="micB" title="Talk"><svg viewBox="0 0 24 24"><path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-2.08A7 7 0 0 0 19 12h-2Z"/></svg></button>
+      <button class="rb send" id="sendB" title="Send"><svg viewBox="0 0 24 24"><path d="M3 20.5 21 12 3 3.5 3 10l12 2-12 2z"/></svg></button>
+    </div>
+  </div>
+
+  <div id="tools">
+    <div class="tb talk" id="tTalk"><span class="tip">Talk</span><svg viewBox="0 0 24 24"><path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-2.08A7 7 0 0 0 19 12h-2Z"/></svg></div>
+    <div class="tb type" id="tChat"><span class="tip">Chat</span><svg viewBox="0 0 24 24"><path d="M4 4h16v12H7l-3 3V4Zm3 4v2h10V8H7Zm0 4v2h7v-2H7Z"/></svg></div>
+    <div class="tb" id="tMin"><span class="tip">Minimize</span><svg viewBox="0 0 24 24"><path d="M5 11h14v2H5z"/></svg></div>
+    <div class="tb" id="tFull"><span class="tip">Open full window</span><svg viewBox="0 0 24 24"><path d="M4 4h7v2H6v5H4V4Zm9 0h7v7h-2V6h-5V4ZM4 13h2v5h5v2H4v-7Zm14 0h2v7h-7v-2h5v-5Z"/></svg></div>
+    <div class="tb" id="tHide"><span class="tip">Close</span><svg viewBox="0 0 24 24"><path d="M6.4 5 12 10.6 17.6 5 19 6.4 13.4 12 19 17.6 17.6 19 12 13.4 6.4 19 5 17.6 10.6 12 5 6.4Z"/></svg></div>
+  </div>
+
+  <div id="bubble"></div>
+
+  <div id="choose">
+    <button class="ch talk" id="chTalk"><span class="ic"><svg viewBox="0 0 24 24"><path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-2.08A7 7 0 0 0 19 12h-2Z"/></svg></span>Talk with me</button>
+    <button class="ch" id="chType"><span class="ic"><svg viewBox="0 0 24 24"><path d="M3 6h18v12H3V6Zm2 2v2h2V8H5Zm3 0v2h2V8H8Zm3 0v2h2V8h-2Zm3 0v2h2V8h-2Zm3 0v2h2V8h-2ZM5 11v2h2v-2H5Zm12 0v2h2v-2h-2ZM8 14v2h8v-2H8Z"/></svg></span>Type to me</button>
+  </div>
+
+  <div id="buddyWrap" title="Click me · drag to move">
+    <div id="shadow"></div>
+    <svg id="buddy" viewBox="0 0 132 140">
+      <defs>
+        <radialGradient id="bodyG" cx=".38" cy=".3" r=".8"><stop offset="0" stop-color="#fdfbff"/><stop offset=".45" stop-color="#d9d0ff"/><stop offset="1" stop-color="#9d8cff"/></radialGradient>
+        <radialGradient id="bellyG" cx=".5" cy=".3" r=".7"><stop offset="0" stop-color="#ffffff" stop-opacity=".95"/><stop offset="1" stop-color="#ece6ff" stop-opacity=".2"/></radialGradient>
+        <radialGradient id="eyeG" cx=".4" cy=".35" r=".7"><stop offset="0" stop-color="#4b3fb0"/><stop offset=".7" stop-color="#231d63"/><stop offset="1" stop-color="#15113f"/></radialGradient>
+        <linearGradient id="leafG" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#9ff5c8"/><stop offset="1" stop-color="#4fd1a1"/></linearGradient>
+        <filter id="glowPink" x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="0" dy="0" stdDeviation="5" flood-color="#ff7ac0" flood-opacity=".9"/></filter>
+        <filter id="soft" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="5" stdDeviation="4" flood-color="#2a1f7a" flood-opacity=".35"/></filter>
+      </defs>
+      <!-- listening rings -->
+      <circle class="ring" cx="66" cy="80" r="52" fill="none" stroke="#ff8fc7" stroke-width="2.5"/>
+      <circle class="ring ring2" cx="66" cy="80" r="52" fill="none" stroke="#7fdcff" stroke-width="2"/>
+      <!-- thinking sparkles -->
+      <g fill="#ffe27a"><path class="spark" d="M112 22l3 7 7 3-7 3-3 7-3-7-7-3 7-3z"/><path class="spark" d="M20 30l2 5 5 2-5 2-2 5-2-5-5-2 5-2z"/><path class="spark" d="M118 56l2 4 4 2-4 2-2 4-2-4-4-2 4-2z"/></g>
+      <!-- sprout -->
+      <g class="sprout"><path d="M66 32 C66 24 66 20 66 16" stroke="#57c99a" stroke-width="3.5" stroke-linecap="round" fill="none"/>
+        <path d="M66 18 C56 8 44 12 44 12 C48 22 60 22 66 18Z" fill="url(#leafG)"/><path d="M66 16 C74 4 88 8 88 8 C84 19 72 20 66 16Z" fill="url(#leafG)"/></g>
+      <!-- arms -->
+      <g class="arm armL"><ellipse cx="17" cy="92" rx="9" ry="15" fill="#b7a9ff" transform="rotate(28 17 92)"/></g>
+      <g class="arm armR"><ellipse cx="115" cy="92" rx="9" ry="15" fill="#b7a9ff" transform="rotate(-28 115 92)"/></g>
+      <!-- body -->
+      <path class="body" filter="url(#soft)" d="M66 30 C100 30 120 56 120 88 C120 116 98 132 66 132 C34 132 12 116 12 88 C12 56 32 30 66 30Z" fill="url(#bodyG)"/>
+      <ellipse cx="66" cy="104" rx="34" ry="22" fill="url(#bellyG)"/>
+      <ellipse cx="44" cy="50" rx="16" ry="9" fill="#fff" opacity=".55" transform="rotate(-25 44 50)"/>
+      <!-- eyes (pupils follow the mouse anywhere on screen) -->
+      <g class="eyes">
+        <g class="lid"><ellipse cx="47" cy="80" rx="12" ry="14" fill="#fff"/><g class="pupil" id="pL"><ellipse cx="47" cy="81" rx="8.5" ry="10" fill="url(#eyeG)"/>
+          <circle cx="44" cy="77" r="3.4" fill="#fff"/><circle cx="50.5" cy="85" r="1.5" fill="#fff" opacity=".85"/></g></g>
+        <g class="lid"><ellipse cx="85" cy="80" rx="12" ry="14" fill="#fff"/><g class="pupil" id="pR"><ellipse cx="85" cy="81" rx="8.5" ry="10" fill="url(#eyeG)"/>
+          <circle cx="82" cy="77" r="3.4" fill="#fff"/><circle cx="88.5" cy="85" r="1.5" fill="#fff" opacity=".85"/></g></g>
+      </g>
+      <g class="happy" stroke="#2b2370" stroke-width="4.5" fill="none" stroke-linecap="round"><path d="M37 82 Q47 70 57 82"/><path d="M75 82 Q85 70 95 82"/></g>
+      <!-- cheeks + mouth -->
+      <ellipse cx="32" cy="98" rx="8" ry="5" fill="#ff9cc9" opacity=".7"/><ellipse cx="100" cy="98" rx="8" ry="5" fill="#ff9cc9" opacity=".7"/>
+      <path class="mouth" id="mouth" d="M58 99 Q66 106 74 99 Q66 112 58 99Z" fill="#e2558f"/>
+      <path class="sweat" d="M108 50 Q114 60 108 64 Q102 60 108 50Z" fill="#8fe3ff" opacity="0"/>
+    </svg>
+  </div>
+</div>
+
+<script>
+const $ = s => document.querySelector(s);
+const root = $("#root"), log = $("#log"), inp = $("#inp"), bubble = $("#bubble");
+const api = () => (window.pywebview && window.pywebview.api) || null;
+let convo = false, busy = false, history = [], lastText = "", talking = false, moodNow = "idle";
+
+/* tell the window which spots are solid, so they catch clicks (the rest stays click-through) */
+let lastHit = "";
+function hitAreas(){
+  const out = [], vis = el => getComputedStyle(el).display !== "none" && +getComputedStyle(el).opacity > 0.05;
+  const b = $("#buddyWrap").getBoundingClientRect(), sx = b.width / 94, sy = b.height / 106;
+  out.push(["ellipse", b.left + 16 * sx, b.top + 30 * sy, 62 * sx, 56 * sy]);   // inside the round body
+  const box = (el, r) => { if (!vis(el)) return; const q = el.getBoundingClientRect(); if (q.width < 4) return; const i = r * .3 + 1; out.push(["rect", q.left + i, q.top + i, q.width - 2 * i, q.height - 2 * i]); };
+  if (root.classList.contains("open")) box($("#panel"), 18);
+  if (root.classList.contains("hover")) document.querySelectorAll("#tools .tb").forEach(e => { const q = e.getBoundingClientRect(); out.push(["ellipse", q.left + 3, q.top + 3, q.width - 6, q.height - 6]); });
+  if (root.classList.contains("choosing")) document.querySelectorAll(".ch").forEach(e => box(e, 14));
+  return out.map(a => a.map(v => typeof v === "number" ? Math.round(v) : v));
+}
+function sendHit(){ try { const a = hitAreas(), j = JSON.stringify(a); if (j !== lastHit && api() && api().set_hit) { lastHit = j; api().set_hit(a, window.innerWidth); } } catch (e) {} }
+setInterval(sendHit, 150);
+window.addEventListener("pywebviewready", () => { document.documentElement.classList.add("keyed"); lastHit = ""; sendHit(); });
+function mood(m){ moodNow = m; root.className = root.className.replace(/\b(idle|listen|think|happy|oops)\b/g, "").trim() + " " + m; }
+let bubbleT = null;
+function say(t, ms){ bubble.textContent = t; bubble.classList.add("show"); clearTimeout(bubbleT); if (ms !== 0) bubbleT = setTimeout(() => bubble.classList.remove("show"), ms || 4000); }
+function openPanel(on){ root.classList.toggle("open", on === undefined ? !root.classList.contains("open") : on); if (root.classList.contains("open")) { log.scrollTop = log.scrollHeight; bubble.classList.remove("show"); } }
+function esc(s){ return s.replace(/[&<>]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;"}[c])); }
+
+/* ---------- eyes follow the mouse anywhere on the screen ---------- */
+async function lookLoop(){
+  try {
+    const a = api();
+    if (a) {
+      const p = await a.cursor();  // {cx, cy, wx, wy} in screen pixels
+      const r = $("#buddy").getBoundingClientRect(), k = p.scale || 1;
+      const ex = p.wx + (r.left + r.width / 2) * k, ey = p.wy + (r.top + r.height * .57) * k;
+      const dx = p.cx - ex, dy = p.cy - ey, d = Math.hypot(dx, dy) || 1, m = Math.min(1, d / 260);
+      const tx = dx / d * 3.6 * m, ty = dy / d * 3.2 * m;
+      $("#pL").style.transform = $("#pR").style.transform = `translate(${tx}px,${ty}px)`;
+    }
+  } catch (e) {}
+  setTimeout(lookLoop, 90);
+}
+lookLoop();
+/* icons in an arc around her; they stay while the mouse is near her (the gaps between are see-through, so the page
+   cannot see the mouse there: we use the real cursor position instead) */
+const ARC_R = 82;
+function placeTools(){
+  const b = $("#buddyWrap").getBoundingClientRect(), cx = b.left + b.width / 2, cy = b.top + b.height / 2 + 4;
+  document.querySelectorAll("#tools .tb").forEach((el, i) => { const a = (78 + i * 26) * Math.PI / 180;
+    el.style.left = (cx + Math.cos(a) * ARC_R - 19) + "px"; el.style.top = (cy - Math.sin(a) * ARC_R - 19) + "px"; });
+}
+let hideT = null;
+function showTools(){ if (root.classList.contains("mini") || root.classList.contains("choosing")) return; placeTools(); root.classList.add("hover"); clearTimeout(hideT); hideT = null; }
+function ringDist(x, y){ const b = $("#buddyWrap").getBoundingClientRect(); return Math.hypot(x - (b.left + b.width / 2), y - (b.top + b.height / 2 + 4)); }
+function hideSoon(){ if (root.classList.contains("hover") && !hideT) hideT = setTimeout(() => { root.classList.remove("hover"); hideT = null; }, 1000); }  // time to cross the gap to the icons
+document.addEventListener("mousemove", e => { if (!root.classList.contains("hover")) return;
+  if (ringDist(e.clientX, e.clientY) < ARC_R + 40) { clearTimeout(hideT); hideT = null; } else hideSoon(); });
+document.documentElement.addEventListener("mouseleave", hideSoon);
+$("#buddyWrap").addEventListener("mouseenter", showTools);
+
+/* ---------- voice out (natural offline voice) with lip sync ---------- */
+let voice = localStorage.getItem("atlasVoice2") || "af_heart";
+const queue = []; let cur = null, gen = 0, actx = null, analyser = null;
+function clean(t){ return t.replace(/\[\d+\]/g, "").replace(/[*#_`>]/g, "").replace(/\s+/g, " ").trim(); }
+function fetchV(it){ if (!it.p) it.p = fetch("/api/speak", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({text: it.text, voice})}).then(r => r.ok ? r.arrayBuffer() : null).catch(() => null); }
+function speak(t){ t = clean(t || ""); if (!t || !/[a-z0-9]/i.test(t)) return; queue.push({text: t, p: null}); if (queue.length <= 2) fetchV(queue[queue.length - 1]); if (!cur && queue.length === 1) next(); }
+async function next(){
+  const g = gen; if (!queue.length) { cur = null; talking = false; convoNext(); return; }
+  const it = queue[0]; fetchV(it); if (queue[1]) fetchV(queue[1]); cur = "loading";
+  const buf = await it.p; if (g !== gen) return; queue.shift();
+  if (!buf) { cur = null; return next(); }
+  if (!actx) { actx = new AudioContext(); analyser = actx.createAnalyser(); analyser.fftSize = 512; analyser.connect(actx.destination); }
+  try {
+    const audio = await actx.decodeAudioData(buf); if (g !== gen) return;
+    const src = actx.createBufferSource(); src.buffer = audio; src.connect(analyser); cur = src; talking = true; lip();
+    src.onended = () => { if (g === gen) { cur = null; talking = false; next(); } };
+    src.start();
+  } catch (e) { cur = null; next(); }
+}
+function lip(){
+  if (!talking) { $("#mouth").style.transform = ""; return; }
+  const a = new Uint8Array(analyser.fftSize); analyser.getByteTimeDomainData(a);
+  let s = 0; for (let i = 0; i < a.length; i += 4) { const v = (a[i] - 128) / 128; s += v * v; }
+  const lvl = Math.min(1, Math.sqrt(s / (a.length / 4)) * 5);
+  $("#mouth").style.transform = `scale(${1 + lvl * .25},${.7 + lvl * 1.6})`;
+  requestAnimationFrame(lip);
+}
+function convoNext(){ if (convo && !busy && !rec && !queue.length && !cur) setTimeout(() => { if (convo && !busy && !rec && !queue.length && !cur) startRec(); }, 500); }
+function endConvo(){ convo = false; if (rec) { const r = rec; rec = null; r.proc.disconnect(); r.stream.getTracks().forEach(t => t.stop()); r.ctx.close(); $("#micB").classList.remove("on"); } mood("idle"); say("Okay, I'll be right here.", 2500); }
+function stopSpeech(){ gen++; queue.length = 0; try { if (cur && cur.stop) cur.stop(); } catch (e) {} cur = null; talking = false; }
+function Sentencer(){ let buf = "", first = true, pieces = 0; return {
+  push(t){ buf += t; let m;
+    // first words out fast (2026-12-10): at the first pause after 3+ words, else after 6 words; sentences after that
+    if (first && ((m = buf.match(/^(\S+(?:\s+\S+){2,7}?[,;:.!?—])\s+/)) || (m = buf.match(/^(\S+(?:\s+\S+){5})\s+(?=\S+\s)/)))) { buf = buf.slice(m[0].length); first = false; pieces++; speak(m[1]); }
+    // the next two pieces also break at commas, so each is ready before the previous one finishes playing
+    while (!first && pieces < 3 && (m = buf.match(/^(\S+(?:\s+\S+){2,}?[,;:\u2014])\s+/))) { buf = buf.slice(m[0].length); pieces++; speak(m[1]); }
+    while ((m = buf.match(/^([\s\S]{12,}?[.!?:;](?:["')\]]+)?)(\s+)|^([\s\S]*?\S[\s\S]*?)\n+/))) { const s = m[1] || m[3]; buf = buf.slice(m[0].length); first = false; pieces++; speak(s); } },
+  flush(){ if (buf.trim()) speak(buf); buf = ""; } }; }
+
+/* ---------- chat ---------- */
+function addMsg(cls, text){ const e = log.querySelector(".empty"); if (e) e.remove(); const d = document.createElement("div"); d.className = "m " + cls; d.textContent = text; log.appendChild(d); log.scrollTop = log.scrollHeight; return d; }
+function mini(t, f){ const b = document.createElement("button"); b.className = "mini"; b.textContent = t; b.onclick = f; return b; }
+function draft(ev){
+  const d = document.createElement("div"); d.className = "draft";
+  d.innerHTML = `<div class="lbl">${esc(ev.channel)} · to</div><input class="to">${ev.channel === "gmail" ? '<div class="lbl">Subject</div><input class="sj">' : ""}<div class="lbl">Message</div><textarea class="bd"></textarea><div class="row"></div>`;
+  d.querySelector(".to").value = ev.to || ""; d.querySelector(".bd").value = ev.body || ""; if (d.querySelector(".sj")) d.querySelector(".sj").value = ev.subject || "";
+  const row = d.querySelector(".row"), st = document.createElement("span"); st.style.cssText = "font-size:11.5px;color:#b9b6e6;margin-left:auto"; st.textContent = "Not sent";
+  const bs = mini("Send", async () => { bs.disabled = bc.disabled = true; st.textContent = "Sending…";
+    const j = await (await fetch("/api/send", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({id: ev.id,
+      to: d.querySelector(".to").value, subject: d.querySelector(".sj") ? d.querySelector(".sj").value : "", body: d.querySelector(".bd").value})})).json();
+    st.textContent = j.ok ? "✓ " + j.text : "Not sent: " + j.error; if (!j.ok) bs.disabled = bc.disabled = false; else { mood("happy"); speak(j.text); } });
+  bs.classList.add("send"); const bc = mini("Cancel", () => { st.textContent = "Cancelled"; bs.disabled = bc.disabled = true; });
+  row.append(bs, bc, st); return d;
+}
+/* one conversation per sitting: a new one after 30 minutes of quiet (they all show in the main window's Chats list) */
+function buddyChat(){
+  let c = JSON.parse(localStorage.getItem("yunaBuddyChat") || "null");
+  if (!c || Date.now() - c.t > 30 * 60 * 1000) { c = {id: "b" + Date.now(), t: 0}; history = []; }
+  c.t = Date.now(); localStorage.setItem("yunaBuddyChat", JSON.stringify(c)); return c.id;
+}
+async function ask(text){
+  text = (text || "").trim(); if (!text || busy) return;
+  busy = true; inp.value = ""; stopSpeech(); addMsg("me", text);
+  const talk = Sentencer(), said = []; let card = null, body = "";
+  const newCard = () => { card = addMsg("at", ""); card.innerHTML = '<span class="st">Thinking…</span>'; body = ""; };
+  newCard(); mood("think"); say("Let me think…", 0);
+  try {
+    const r = await fetch("/api/ask", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({chat_id: buddyChat(), text, history, last: lastText, source: "buddy"})});
+    const rd = r.body.getReader(), dec = new TextDecoder(); let buf = "";
+    while (true) {
+      const {value, done} = await rd.read(); if (done) break; buf += dec.decode(value, {stream: true}); let i;
+      while ((i = buf.indexOf("\n")) >= 0) {
+        const line = buf.slice(0, i); buf = buf.slice(i + 1); if (!line.trim()) continue; const ev = JSON.parse(line);
+        if (ev.type === "card") { if (body) newCard(); }
+        else if (ev.type === "status") { if (!body) card.innerHTML = '<span class="st">' + esc(ev.text) + "</span>"; say(ev.text, 0); mood(ev.mood || "think"); }
+        else if (ev.type === "ack") speak(ev.text);
+        else if (ev.type === "token") { if (!body) card.textContent = ""; body += ev.text; card.textContent = body; talk.push(ev.text); log.scrollTop = log.scrollHeight; }
+        else if (ev.type === "clipboard") navigator.clipboard.writeText(ev.text).catch(() => {});
+        else if (ev.type === "say") { body = ev.text; card.textContent = ev.text; said.push(ev.text); speak(ev.text); mood(ev.kind === "ask" ? "listen" : "happy"); say(ev.text.slice(0, 140));
+          if (ev.kind === "ask") openPanel(true); }
+        else if (ev.type === "done") { body = ev.text; card.textContent = ev.text; talk.flush(); if (ev.say) speak(ev.say); said.push(ev.text.slice(0, 1500)); lastText = ev.text; mood("happy"); say(ev.say || "Done!");
+          const row = document.createElement("div"); row.className = "row"; const t = ev.text;
+          row.append(mini("Copy", () => navigator.clipboard.writeText(t)), mini("Notepad", () => fetch("/api/notepad", {method:"POST", body: JSON.stringify({text: t, title: t.split("\n")[0]})})));
+          card.appendChild(row); openPanel(true); }
+        else if (ev.type === "confirm") { body = ev.body; card.textContent = ev.note || ""; card.appendChild(draft(ev)); said.push("(draft to " + ev.to + ") " + ev.body); speak(ev.note); mood("happy"); openPanel(true); }
+        else if (ev.type === "sources") { const s = document.createElement("div"); s.style.cssText = "font-size:11.5px;margin-top:4px"; s.innerHTML = ev.items.map((x, k) => `<a href="${x.url}" target="_blank" style="color:#7fdcff;display:block">[${k + 1}] ${esc(x.title)}</a>`).join(""); card.after(s); }
+        else if (ev.type === "error") { card.textContent = "Oops: " + ev.text; mood("oops"); say("Hmm, that didn't work."); openPanel(true); }
+        else if (ev.type === "end") { if (!body && !card.querySelector(".draft")) card.remove(); history.push({role: "user", content: text}); if (said.length) history.push({role: "assistant", content: said.join("\n").slice(0, 1500)}); setTimeout(() => { if (!busy) mood("idle"); }, 2500); }
+      }
+    }
+  } catch (e) { card.textContent = "Oops: " + e; mood("oops"); }
+  busy = false; convoNext();
+}
+
+/* ---------- voice in: click the buddy and talk ---------- */
+let rec = null;
+async function startRec(){
+  if (rec || busy) return;
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({audio: {channelCount: 1, echoCancellation: true, noiseSuppression: true}});
+    const ctx = new AudioContext(), src = ctx.createMediaStreamSource(stream), proc = ctx.createScriptProcessor(4096, 1, 1);
+    const chunks = []; let silent = 0, heard = 0, floor = null;
+    proc.onaudioprocess = e => { const d = e.inputBuffer.getChannelData(0); chunks.push(new Float32Array(d));
+      let s = 0; for (let i = 0; i < d.length; i += 8) s += d[i] * d[i]; const rms = Math.sqrt(s / (d.length / 8)), dt = d.length / ctx.sampleRate;
+      if (floor === null) floor = rms; else if (rms < floor * 1.5) floor = floor * .9 + rms * .1;
+      if (rms > Math.max(.008, floor * 2.5)) { heard += dt; silent = 0; } else if (heard) silent += dt;
+      if (heard > .4 && silent > 1.8) stopRec(); };
+    src.connect(proc); proc.connect(ctx.destination);
+    rec = {stream, ctx, proc, chunks, rate: ctx.sampleRate, t0: Date.now()};
+    stopSpeech(); mood("listen"); say(convo ? "I'm listening… (click me to stop)" : "I'm listening…", 0); $("#micB").classList.add("on");
+    setTimeout(() => { if (rec && Date.now() - rec.t0 > 14000) stopRec(); }, 15000);
+  } catch (e) { mood("oops"); say("I can't hear you. Please allow the microphone."); }
+}
+async function stopRec(){
+  if (!rec) return; const r = rec; rec = null; r.proc.disconnect(); r.stream.getTracks().forEach(t => t.stop()); r.ctx.close();
+  $("#micB").classList.remove("on"); mood("think"); say("Got it…", 0);
+  try { const j = await (await fetch("/api/voice", {method: "POST", headers: {"Content-Type": "audio/wav"}, body: toWav(r.chunks, r.rate)})).json();
+    const t = (j.text || "").replace(/\[.*?\]|\(.*?\)/g, "").trim(); if (!t) { if (convo) return endConvo(); mood("idle"); say("I didn't catch that."); return; }
+    if (convo && /^(stop|bye|goodbye|that's all|thank you,? that's all|stop listening)\W*$/i.test(t)) return endConvo(); ask(t);
+  } catch (e) { mood("oops"); say("My ears aren't ready yet."); }
+}
+function toWav(chunks, rate){
+  let n = chunks.reduce((a, c) => a + c.length, 0); const all = new Float32Array(n); let o = 0; for (const c of chunks) { all.set(c, o); o += c.length; }
+  const ratio = rate / 16000, m = Math.floor(n / ratio), pcm = new Int16Array(m);
+  for (let i = 0; i < m; i++) { const a = Math.floor(i * ratio), b = Math.min(n, Math.floor((i + 1) * ratio)); let s = 0; for (let j = a; j < b; j++) s += all[j];
+    const v = Math.max(-1, Math.min(1, s / Math.max(1, b - a))); pcm[i] = v < 0 ? v * 0x8000 : v * 0x7fff; }
+  const buf = new ArrayBuffer(44 + pcm.length * 2), v = new DataView(buf), w = (p, s) => { for (let i = 0; i < s.length; i++) v.setUint8(p + i, s.charCodeAt(i)); };
+  w(0, "RIFF"); v.setUint32(4, 36 + pcm.length * 2, true); w(8, "WAVE"); w(12, "fmt "); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, 16000, true); v.setUint32(28, 32000, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, "data"); v.setUint32(40, pcm.length * 2, true);
+  new Int16Array(buf, 44).set(pcm); return new Blob([buf], {type: "audio/wav"});
+}
+const toggleRec = () => rec ? stopRec() : startRec();
+
+/* ---------- clicks: click = talk; drag = move the buddy ---------- */
+let drag = null;
+$("#buddyWrap").addEventListener("mousedown", e => { drag = {x: e.screenX, y: e.screenY, moved: false}; });
+window.addEventListener("mousemove", e => { if (!drag) return; const dx = e.screenX - drag.x, dy = e.screenY - drag.y;
+  if (Math.abs(dx) + Math.abs(dy) > 4) { drag.moved = true; drag.x = e.screenX; drag.y = e.screenY; api() && api().move_by(dx, dy); } });
+window.addEventListener("mouseup", () => { if (drag && !drag.moved) buddyClick(); drag = null; });
+function buddyClick(){
+  if (root.classList.contains("mini")) { root.classList.remove("mini"); say("I'm back! Click me to talk or type.", 2500); return; }
+  if (convo || rec) return endConvo();
+  if (root.classList.contains("open")) { openPanel(false); root.classList.remove("choosing"); return; }
+  if (talking || cur) { stopSpeech(); return; }
+  root.classList.remove("hover"); root.classList.toggle("choosing");
+}
+$("#chTalk").onclick = () => { root.classList.remove("choosing"); openPanel(false); convo = true; say("Let's talk! Say 'stop' or click me when you're done.", 2500); startRec(); };
+$("#chType").onclick = () => { root.classList.remove("choosing"); openPanel(true); inp.focus(); };
+document.addEventListener("mousedown", e => { if (!e.target.closest("#choose,#buddyWrap")) root.classList.remove("choosing"); });
+$("#micB").onclick = toggleRec;
+$("#sendB").onclick = () => ask(inp.value);
+inp.addEventListener("keydown", e => { if (e.key === "Enter") ask(inp.value); if (e.key === "Escape") { stopSpeech(); openPanel(false); } });
+$("#tChat").onclick = () => { root.classList.remove("hover"); openPanel(); if (root.classList.contains("open")) inp.focus(); };
+$("#tTalk").onclick = () => { root.classList.remove("hover"); $("#chTalk").onclick(); };
+$("#tMin").onclick = () => { stopSpeech(); openPanel(false); root.classList.remove("choosing", "hover"); root.classList.add("mini"); };
+$("#tFull").onclick = () => api() ? api().open_full() : window.open("/", "_blank");
+$("#tHide").onclick = () => api() && api().quit();
+document.addEventListener("keydown", e => { if (e.key === "Escape") stopSpeech(); });
+
+/* earlier chats (saved on this laptop): shown in the panel so you can scroll back and copy */
+fetch("/api/history").then(r => r.json()).then(j => {
+  if (!j.items || !j.items.length) return;
+  const e = log.querySelector(".empty"); if (e) e.remove();
+  let day = "";
+  for (const it of j.items) {
+    if (it.time.slice(0, 10) !== day) { day = it.time.slice(0, 10); const h = document.createElement("div"); h.className = "empty"; h.style.padding = "4px"; h.textContent = day; log.appendChild(h); }
+    addMsg("me", it.you);
+    const a = (it.atlas || []).join("\n\n"); if (a) { const d = addMsg("at", a); const row = document.createElement("div"); row.className = "row"; row.append(mini("Copy", () => navigator.clipboard.writeText(a))); d.appendChild(row); }
+  }
+  const h = document.createElement("div"); h.className = "empty"; h.style.padding = "4px"; h.textContent = "— now —"; log.appendChild(h);
+}).catch(() => {});
+
+/* engines + keep alive */
+fetch("/api/warm", {method: "POST"});
+setInterval(() => fetch("/api/ping", {method: "POST"}).catch(() => {}), 5000);
+mood("idle"); setTimeout(() => { say("Hi! I'm Yuna. Click me to talk or type."); mood("happy"); setTimeout(() => mood("idle"), 1500); }, 1200);
+</script>
+</body>
+</html>

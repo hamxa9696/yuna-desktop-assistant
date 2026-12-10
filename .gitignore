@@ -1,0 +1,12 @@
+# downloaded engines and model files (see SETUP.md), never committed
+engine/
+models/
+*.gguf
+*.bin
+*.onnx
+# local data: chats, recordings, settings, saved model memory
+workspace/
+bench/
+data/
+.venv/
+__pycache__/

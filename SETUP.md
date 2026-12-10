@@ -1,0 +1,33 @@
+# Setting up Yuna on Windows
+
+Yuna runs entirely on your own laptop. Nothing below costs money; all downloads come from the official project pages.
+
+## 1. Python and packages
+1. Install Python 3.10 or newer from python.org.
+2. In this folder:
+   ```powershell
+   python -m venv .venv
+   .venv\Scripts\python -m pip install -r requirements.txt
+   ```
+3. Microsoft Edge must be installed (it is on every Windows 11 PC). Playwright uses the installed Edge, so no browser download is needed.
+
+## 2. The brain (writing model)
+- **llama.cpp** release **b13098**, Windows **Vulkan** build, from https://github.com/ggml-org/llama.cpp/releases → unzip into `engine/b13098/vulkan/` (so `engine/b13098/vulkan/llama-server.exe` exists).
+- **Qwen3.5-4B-Instruct, GGUF Q4_K_M** (about 2.7 GB) from the official Qwen page on Hugging Face → `models/qwen3.5-4b/Qwen3.5-4B-Q4_K_M.gguf`.
+- The settings are in `atlas/services.py` (`LLM_CMD`). On a PC without a Vulkan graphics card, use the CPU build and remove `-dev Vulkan1 -ngl 99`.
+
+## 3. The ears (speech to text)
+- **whisper.cpp** release **b5907** Windows build from https://github.com/ggml-org/whisper.cpp/releases → `engine/whisper/Release/whisper-server.exe`.
+- Model **ggml-base.en-q5_1.bin** from the whisper.cpp model page on Hugging Face → `models/whisper/`.
+
+## 4. The voice (text to speech)
+- **Kokoro-82M** for kokoro-onnx: `kokoro-v1.0.onnx` (use the full fp32 file; the int8 file fails on some PCs) and `voices-v1.0.bin` from the kokoro-onnx GitHub releases → `models/kokoro/`.
+
+## 5. Start
+- Double-click `Atlas.bat` (or run `.venv\Scripts\pythonw -m atlas.ui`). Yuna appears in the bottom-right corner; the engines start in the background (first start ~30–60 s).
+- Optional: draw the icon again with `.venv\Scripts\python -m atlas.ui.make_icon`.
+
+## Tests
+```powershell
+.venv\Scripts\python -m unittest discover -s tests
+```

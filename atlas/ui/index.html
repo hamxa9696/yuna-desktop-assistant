@@ -1,0 +1,571 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="icon" href="/favicon.ico">
+<title>Yuna</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root{
+  --bg1:#110f2a; --bg2:#1b1840; --ink:#f3f2ff; --muted:#b9b6e6; --glass:rgba(255,255,255,.06);
+  --line:rgba(255,255,255,.10); --accent:#8b7bff; --accent2:#5ad1ff; --pink:#ff8fc7; --ok:#5ee6a8; --warn:#ffcf6e;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{font-family:"Segoe UI Variable Display","Segoe UI",system-ui,sans-serif;color:var(--ink);
+  background:radial-gradient(1200px 700px at 10% 0%,#2b2470 0%,transparent 60%),
+             radial-gradient(900px 600px at 100% 100%,#3a2a6e 0%,transparent 55%),
+             linear-gradient(160deg,var(--bg1),var(--bg2));overflow:hidden}
+.blob{position:fixed;border-radius:50%;filter:blur(60px);opacity:.35;z-index:0;animation:drift 18s ease-in-out infinite alternate}
+.b1{width:380px;height:380px;background:#6c5cff;top:-80px;left:-60px}
+.b2{width:320px;height:320px;background:#8f7bff;bottom:-90px;right:10%;animation-delay:-6s}
+.b3{width:220px;height:220px;background:#ff7ac0;top:40%;left:28%;opacity:.18;animation-delay:-12s}
+@keyframes drift{to{transform:translate(40px,30px) scale(1.1)}}
+
+.app{position:relative;z-index:1;display:grid;grid-template-columns:330px 1fr;height:100vh}
+/* ---------- left: the buddy ---------- */
+.side{min-height:0;height:100vh;overflow-y:auto;padding:26px 22px;display:flex;flex-direction:column;align-items:center;border-right:1px solid var(--line);
+  background:linear-gradient(180deg,rgba(255,255,255,.04),rgba(255,255,255,.01))}
+.brand{align-self:flex-start;font-weight:700;letter-spacing:.3px;font-size:15px;color:var(--muted)}
+.brand b{color:var(--ink)}
+.stage{position:relative;margin-top:18px;width:250px;height:260px;display:grid;place-items:center}
+.shadow{position:absolute;bottom:14px;width:120px;height:16px;border-radius:50%;background:rgba(0,0,0,.35);filter:blur(4px);
+  animation:shadow 4s ease-in-out infinite}
+@keyframes shadow{50%{transform:scaleX(.8);opacity:.6}}
+#bot{width:190px;height:200px;animation:float 4s ease-in-out infinite;overflow:visible}
+@keyframes float{50%{transform:translateY(-10px)}}
+#bot .eye{transform-box:fill-box;transform-origin:center;animation:blink 5s infinite}
+@keyframes blink{0%,92%,100%{transform:scaleY(1)}95%{transform:scaleY(.1)}}
+#bot .pupils{transition:transform .4s ease}
+#bot .mouth{transform-box:fill-box;transform-origin:center;transition:all .2s}
+#bot .orb{transition:fill .3s}
+#bot .happyEyes{opacity:0;transition:opacity .2s}
+#bot .ring{opacity:0;transform-box:fill-box;transform-origin:center}
+#bot .dots{opacity:0}
+#bot .sweat{opacity:0}
+#bot .lid{transform-box:fill-box;transform-origin:center;animation:blink 5.5s infinite}
+#bot .sprout{transform-box:fill-box;transform-origin:50% 100%;animation:sway 4s ease-in-out infinite}
+@keyframes sway{50%{transform:rotate(9deg)}}
+#bot .arm{transform-box:fill-box;transform-origin:85% 15%}
+.stage:hover #bot .armR{animation:wave .9s ease-in-out 2}
+@keyframes wave{25%{transform:rotate(-28deg)}75%{transform:rotate(14deg)}}
+.listen #bot .body{filter:url(#glowPink)}
+/* moods */
+.listen #bot .orb{fill:#ff6fae;filter:url(#glow)}
+.listen #bot .ring{animation:ring 1.4s ease-out infinite}
+.listen #bot .ring.r2{animation-delay:.7s}
+@keyframes ring{0%{opacity:.8;transform:scale(.6)}100%{opacity:0;transform:scale(1.8)}}
+.listen #bot .pupils{transform:translateY(-1px)}
+.think #bot .pupils{transform:translate(3px,-3px)}
+.think #bot .dots{opacity:1}
+.think #bot .dots path{animation:hop 1.2s ease-in-out infinite}
+.think #bot .dots path:nth-child(2){animation-delay:.3s}.think #bot .dots path:nth-child(3){animation-delay:.6s}
+@keyframes hop{50%{transform:translateY(-6px);opacity:.4}}
+.think #bot{animation:float 2.4s ease-in-out infinite}
+.busy #bot .orb{fill:#ffcf6e}
+.talk #bot .mouth{animation:talk .22s ease-in-out infinite alternate}
+@keyframes talk{from{transform:scaleY(.6)}to{transform:scaleY(1.7)}}
+.happy #bot .eyesOpen{opacity:0}
+.happy #bot .happyEyes{opacity:1}
+.happy #bot{animation:bounce .6s ease 2}
+@keyframes bounce{40%{transform:translateY(-18px)}}
+.oops #bot .sweat{opacity:1}
+.oops #bot .pupils{transform:translateY(2px)}
+
+.bubble{margin-top:6px;min-height:44px;max-width:270px;text-align:center;font-size:15px;line-height:1.35;color:var(--ink);
+  background:var(--glass);border:1px solid var(--line);padding:10px 14px;border-radius:16px;backdrop-filter:blur(8px)}
+.mic{margin-top:22px;width:92px;height:92px;border-radius:50%;border:none;cursor:pointer;position:relative;
+  background:radial-gradient(circle at 30% 30%,#a99cff,#6b57ff 60%,#4a37d6);box-shadow:0 12px 30px rgba(107,87,255,.45);
+  display:grid;place-items:center;transition:transform .15s}
+.mic:hover{transform:scale(1.05)} .mic:active{transform:scale(.97)}
+.mic svg{width:38px;height:38px;fill:#fff}
+.mic.on{background:radial-gradient(circle at 30% 30%,#ffb3d6,#ff5fa8 60%,#d63c86);box-shadow:0 12px 34px rgba(255,95,168,.55)}
+.mic.on::before,.mic.on::after{content:"";position:absolute;inset:-8px;border-radius:50%;border:2px solid rgba(255,95,168,.6);
+  animation:pulse 1.4s ease-out infinite}
+.mic.on::after{animation-delay:.7s}
+@keyframes pulse{from{transform:scale(.9);opacity:1}to{transform:scale(1.35);opacity:0}}
+.hint{margin-top:10px;font-size:12px;color:var(--muted)}
+.brand{display:flex;align-items:center;width:100%}
+.gear{margin-left:auto;width:32px;height:32px;border-radius:10px;border:1px solid var(--line);background:var(--glass);color:var(--ink);cursor:pointer;display:grid;place-items:center;font-size:14px}
+.gear:hover{border-color:var(--accent)} .gear svg{width:17px;height:17px;fill:var(--ink)}
+.main-eng{margin-top:auto}
+.settings{position:fixed;inset:0;background:rgba(8,8,24,.55);backdrop-filter:blur(3px);display:none;place-items:center;z-index:50}
+.settings.show{display:grid}
+.setbox{width:340px;display:flex;flex-direction:column;gap:10px;padding:18px;border-radius:18px;background:#1c1b42;border:1px solid var(--line);box-shadow:0 20px 50px rgba(0,0,0,.5)}
+.sethead{display:flex;align-items:center;font-weight:700;font-size:16px;margin-bottom:4px}
+.tog{display:flex;align-items:center;justify-content:space-between;font-size:13px;color:var(--muted);
+  background:var(--glass);border:1px solid var(--line);border-radius:12px;padding:9px 12px}
+.switch{width:40px;height:22px;border-radius:20px;background:#3a3b62;position:relative;cursor:pointer;transition:background .2s}
+.switch::after{content:"";position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:#fff;transition:left .2s}
+.switch.on{background:var(--accent)} .switch.on::after{left:21px}
+.vsel{background:#2b2c55;color:var(--ink);border:1px solid var(--line);border-radius:9px;padding:5px 6px;font:inherit;font-size:12px;outline:none}
+.seg{display:flex;background:#2b2c55;border-radius:10px;padding:2px}
+.seg span{font-size:11.5px;padding:5px 8px;border-radius:8px;cursor:pointer;color:var(--muted)}
+.seg span.on{background:var(--accent);color:#fff}
+.engines{display:flex;gap:14px;justify-content:center;font-size:12px;color:var(--muted)}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#555;margin-right:6px;vertical-align:middle}
+.dot.ok{background:var(--ok);box-shadow:0 0 8px var(--ok)} .dot.wait{background:var(--warn);animation:fade 1s infinite alternate}
+@keyframes fade{to{opacity:.3}}
+
+/* ---------- right: conversation ---------- */
+.main{display:flex;flex-direction:column;min-width:0;min-height:0;height:100vh;overflow:hidden}
+.top{padding:26px 34px 8px}
+.top h1{margin:0;font-size:28px;font-weight:700;letter-spacing:.2px}
+.top h1 span{background:linear-gradient(90deg,var(--accent2),var(--accent),var(--pink));-webkit-background-clip:text;color:transparent}
+/* chats panel (ChatGPT-style) */
+.chatbar{display:flex;gap:8px;padding:14px 34px 0;justify-content:flex-end}
+.cbtn{display:flex;align-items:center;gap:7px;font:inherit;font-size:13px;color:var(--ink);background:var(--glass);border:1px solid var(--line);
+  border-radius:11px;padding:7px 12px;cursor:pointer} .cbtn:hover{border-color:var(--accent)} .cbtn svg{width:16px;height:16px;fill:var(--ink)}
+.drawer{position:fixed;top:0;bottom:0;left:0;width:340px;z-index:40;background:#17153a;border-right:1px solid var(--line);box-shadow:20px 0 50px rgba(0,0,0,.45);
+  transform:translateX(-105%);transition:transform .25s ease;display:flex;flex-direction:column}
+.drawer.show{transform:none}
+.dhead{display:flex;align-items:center;gap:8px;padding:16px 16px 10px;font-weight:700;font-size:16px}
+.dhead .cbtn{margin-left:auto}
+.dsearch{margin:0 16px 10px;background:rgba(0,0,0,.25);border:1px solid var(--line);border-radius:11px;color:var(--ink);font:inherit;font-size:13.5px;padding:9px 11px;outline:none}
+.dsearch:focus{border-color:var(--accent)}
+.dlist{flex:1;overflow-y:auto;padding:0 10px 16px}
+.dlist::-webkit-scrollbar{width:6px}.dlist::-webkit-scrollbar-thumb{background:rgba(255,255,255,.15);border-radius:6px}
+.dgroup{font-size:11.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.6px;padding:12px 8px 6px}
+.ditem{padding:9px 10px;border-radius:10px;cursor:pointer;display:flex;flex-direction:column;gap:2px;border:1px solid transparent}
+.ditem:hover{background:rgba(255,255,255,.06)} .ditem.on{background:rgba(139,123,255,.18);border-color:rgba(139,123,255,.45)}
+.ditem b{font-weight:500;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ditem small{font-size:11.5px;color:var(--muted)}
+.dempty{color:var(--muted);font-size:13px;padding:20px 10px;text-align:center}
+.shade{position:fixed;inset:0;z-index:39;background:rgba(8,8,24,.35);display:none} .shade.show{display:block}
+.top.small .chips,.top.small p{display:none} .top.small{padding:14px 34px 4px} .top.small h1{font-size:20px}
+.top p{margin:6px 0 0;color:var(--muted);font-size:14px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.chip{font-size:13px;padding:8px 12px;border-radius:999px;border:1px solid var(--line);background:var(--glass);color:var(--ink);
+  cursor:pointer;transition:all .15s}
+.chip:hover{border-color:var(--accent);background:rgba(139,123,255,.15)}
+.thread{flex:1 1 auto;min-height:0;overflow-y:auto;user-select:text;padding:12px 34px 20px;display:flex;flex-direction:column;gap:14px;scroll-behavior:smooth}
+.thread::-webkit-scrollbar{width:8px} .thread::-webkit-scrollbar-thumb{background:rgba(255,255,255,.12);border-radius:8px}
+.msg{max-width:82%;animation:pop .25s ease}
+@keyframes pop{from{opacity:0;transform:translateY(6px)}}
+.me{align-self:flex-end;background:linear-gradient(135deg,#6b57ff,#4f8dff);padding:11px 15px;border-radius:18px 18px 4px 18px;
+  font-size:15px;box-shadow:0 6px 18px rgba(79,141,255,.25)}
+.bot{align-self:flex-start;background:var(--glass);border:1px solid var(--line);border-radius:18px 18px 18px 4px;padding:14px 16px;
+  backdrop-filter:blur(10px);min-width:220px}
+.bot .who{font-size:12px;color:var(--muted);margin-bottom:6px;display:flex;align-items:center;gap:8px}
+.bot .who i{width:18px;height:18px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#c9c2ff,#7d6cff);display:inline-block}
+.bot .text{white-space:pre-wrap;font-size:15px;line-height:1.55}
+.bot .status{font-size:13px;color:var(--muted);font-style:italic}
+.bot .status::after{content:"";display:inline-block;width:1em;animation:ell 1.2s steps(4) infinite;overflow:hidden;vertical-align:bottom}
+@keyframes ell{0%{content:""}25%{content:"."}50%{content:".."}75%{content:"..."}}
+.caret{display:inline-block;width:8px;height:17px;background:var(--accent2);margin-left:2px;vertical-align:text-bottom;animation:fade .6s infinite alternate}
+.foot{margin-top:10px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.btn{font-size:12.5px;padding:6px 11px;border-radius:10px;border:1px solid var(--line);background:rgba(255,255,255,.05);color:var(--ink);cursor:pointer}
+.btn:hover{border-color:var(--accent2)}
+.meta{font-size:12px;color:var(--muted);margin-left:auto}
+.sources{margin-top:10px;display:flex;flex-direction:column;gap:4px}
+.sources a{font-size:12.5px;color:var(--accent2);text-decoration:none} .sources a:hover{text-decoration:underline}
+.err{border-color:rgba(255,120,120,.4)} .err .text{color:#ffc2c2}
+.bar{margin:0 34px 24px;display:flex;gap:10px;align-items:center;background:rgba(255,255,255,.07);border:1px solid var(--line);
+  border-radius:18px;padding:8px 8px 8px 16px;backdrop-filter:blur(10px)}
+.bar input{flex:1;background:transparent;border:none;outline:none;color:var(--ink);font-size:15.5px;font-family:inherit;padding:8px 0}
+.bar input::placeholder{color:#8f92bf}
+.round{width:44px;height:44px;border-radius:14px;border:none;cursor:pointer;display:grid;place-items:center;
+  background:rgba(255,255,255,.08);transition:background .15s}
+.round:hover{background:rgba(255,255,255,.16)} .round svg{width:20px;height:20px;fill:#fff}
+.round.send{background:linear-gradient(135deg,#7d6cff,#4f8dff)}
+.round.on{background:#ff5fa8}
+.draft{margin-top:12px;border:1px solid rgba(139,123,255,.6);border-radius:14px;padding:12px;background:#22214a}
+.draft .lbl{font-size:12px;color:#c9cbf0;margin:6px 0 3px}
+.draft input,.draft textarea{width:100%;background:#15142f;border:1px solid var(--line);border-radius:9px;color:var(--ink);
+  font:inherit;font-size:14px;padding:8px 10px;outline:none;resize:vertical}
+.draft textarea{min-height:110px;line-height:1.45}
+.draft .row{display:flex;gap:8px;margin-top:10px;align-items:center}
+.btn.send{background:linear-gradient(135deg,#5ee6a8,#2fb6ff);color:#0c1430;font-weight:700;border:none;padding:8px 16px}
+.draft .state{font-size:12.5px;color:var(--muted);margin-left:auto}
+.toast{position:fixed;bottom:90px;left:50%;transform:translateX(-50%);background:#24224d;border:1px solid var(--line);
+  padding:9px 14px;border-radius:12px;font-size:13px;opacity:0;transition:opacity .3s;z-index:5}
+.toast.show{opacity:1}
+</style>
+</head>
+<body>
+<div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div>
+<div class="app" id="app">
+  <aside class="side idle" id="side">
+    <div class="brand"><b>Yuna</b> · your private assistant<button class="gear" id="gear" title="Settings"><svg viewBox="0 0 24 24"><path d="M19.4 13a7.6 7.6 0 0 0 0-2l2.1-1.6-2-3.4-2.5 1a7.4 7.4 0 0 0-1.7-1L15 3.3h-4l-.4 2.7a7.4 7.4 0 0 0-1.7 1l-2.5-1-2 3.4L6.6 11a7.6 7.6 0 0 0 0 2l-2.1 1.6 2 3.4 2.5-1c.5.4 1.1.7 1.7 1l.4 2.7h4l.4-2.7c.6-.3 1.2-.6 1.7-1l2.5 1 2-3.4L19.4 13ZM13 15.5A3.5 3.5 0 1 1 13 8.5a3.5 3.5 0 0 1 0 7Z" transform="translate(-1 0)"/></svg></button></div>
+    <div class="stage">
+      <div class="shadow"></div>
+      <svg id="bot" viewBox="0 0 132 140" aria-label="Yuna buddy">
+      <defs>
+        <radialGradient id="bodyG" cx=".38" cy=".3" r=".8"><stop offset="0" stop-color="#fdfbff"/><stop offset=".45" stop-color="#d9d0ff"/><stop offset="1" stop-color="#9d8cff"/></radialGradient>
+        <radialGradient id="bellyG" cx=".5" cy=".3" r=".7"><stop offset="0" stop-color="#ffffff" stop-opacity=".95"/><stop offset="1" stop-color="#ece6ff" stop-opacity=".2"/></radialGradient>
+        <radialGradient id="eyeG" cx=".4" cy=".35" r=".7"><stop offset="0" stop-color="#4b3fb0"/><stop offset=".7" stop-color="#231d63"/><stop offset="1" stop-color="#15113f"/></radialGradient>
+        <linearGradient id="leafG" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#9ff5c8"/><stop offset="1" stop-color="#4fd1a1"/></linearGradient>
+        <filter id="glowPink" x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="0" dy="0" stdDeviation="5" flood-color="#ff7ac0" flood-opacity=".9"/></filter>
+        <filter id="soft" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="5" stdDeviation="4" flood-color="#2a1f7a" flood-opacity=".35"/></filter>
+      </defs>
+      <!-- listening rings -->
+      <circle class="ring" cx="66" cy="80" r="52" fill="none" stroke="#ff8fc7" stroke-width="2.5"/>
+      <circle class="ring r2" cx="66" cy="80" r="52" fill="none" stroke="#7fdcff" stroke-width="2"/>
+      <!-- thinking sparkles -->
+      <g class="dots" fill="#ffe27a"><path d="M112 22l3 7 7 3-7 3-3 7-3-7-7-3 7-3z"/><path d="M20 30l2 5 5 2-5 2-2 5-2-5-5-2 5-2z"/><path d="M118 56l2 4 4 2-4 2-2 4-2-4-4-2 4-2z"/></g>
+      <!-- sprout -->
+      <g class="sprout"><path d="M66 32 C66 24 66 20 66 16" stroke="#57c99a" stroke-width="3.5" stroke-linecap="round" fill="none"/>
+        <path d="M66 18 C56 8 44 12 44 12 C48 22 60 22 66 18Z" fill="url(#leafG)"/><path d="M66 16 C74 4 88 8 88 8 C84 19 72 20 66 16Z" fill="url(#leafG)"/></g>
+      <!-- arms -->
+      <g class="arm armL"><ellipse cx="17" cy="92" rx="9" ry="15" fill="#b7a9ff" transform="rotate(28 17 92)"/></g>
+      <g class="arm armR"><ellipse cx="115" cy="92" rx="9" ry="15" fill="#b7a9ff" transform="rotate(-28 115 92)"/></g>
+      <!-- body -->
+      <path class="body" filter="url(#soft)" d="M66 30 C100 30 120 56 120 88 C120 116 98 132 66 132 C34 132 12 116 12 88 C12 56 32 30 66 30Z" fill="url(#bodyG)"/>
+      <ellipse cx="66" cy="104" rx="34" ry="22" fill="url(#bellyG)"/>
+      <ellipse cx="44" cy="50" rx="16" ry="9" fill="#fff" opacity=".55" transform="rotate(-25 44 50)"/>
+      <!-- eyes (pupils follow the mouse anywhere on screen) -->
+      <g class="eyesOpen">
+        <g class="lid"><ellipse cx="47" cy="80" rx="12" ry="14" fill="#fff"/><g class="pupil pupils"><ellipse cx="47" cy="81" rx="8.5" ry="10" fill="url(#eyeG)"/>
+          <circle cx="44" cy="77" r="3.4" fill="#fff"/><circle cx="50.5" cy="85" r="1.5" fill="#fff" opacity=".85"/></g></g>
+        <g class="lid"><ellipse cx="85" cy="80" rx="12" ry="14" fill="#fff"/><g class="pupil pupils"><ellipse cx="85" cy="81" rx="8.5" ry="10" fill="url(#eyeG)"/>
+          <circle cx="82" cy="77" r="3.4" fill="#fff"/><circle cx="88.5" cy="85" r="1.5" fill="#fff" opacity=".85"/></g></g>
+      </g>
+      <g class="happyEyes" stroke="#2b2370" stroke-width="4.5" fill="none" stroke-linecap="round"><path d="M37 82 Q47 70 57 82"/><path d="M75 82 Q85 70 95 82"/></g>
+      <!-- cheeks + mouth -->
+      <ellipse cx="32" cy="98" rx="8" ry="5" fill="#ff9cc9" opacity=".7"/><ellipse cx="100" cy="98" rx="8" ry="5" fill="#ff9cc9" opacity=".7"/>
+      <path class="mouth" d="M58 99 Q66 106 74 99 Q66 112 58 99Z" fill="#e2558f"/>
+      <path class="sweat" d="M108 50 Q114 60 108 64 Q102 60 108 50Z" fill="#8fe3ff" opacity="0"/>
+    </svg>
+    </div>
+    <div class="bubble" id="bubble">Hi! I'm Yuna. Tap the mic or type below.</div>
+    <button class="mic" id="mic" title="Talk to Yuna (Ctrl+Space)">
+      <svg viewBox="0 0 24 24"><path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-2.08A7 7 0 0 0 19 12h-2Z"/></svg>
+    </button>
+    <div class="hint" id="hint">Tap to talk · I send after a short pause · tap again to send now</div>
+    <div class="engines main-eng"><span><i class="dot wait" id="dBrain"></i>Brain</span><span><i class="dot wait" id="dEars"></i>Ears</span></div>
+    <div class="settings" id="settings"><div class="setbox">
+      <div class="sethead">Settings <button class="gear" id="setClose" title="Close">✕</button></div>
+      <div class="tog">Yuna speaks replies <div class="switch on" id="speakTog"></div></div>
+      <div class="tog">Voice <select id="voiceSel" class="vsel" title="Offline voices are made on this laptop. Microsoft's voices are online: what Yuna says is sent to Microsoft.">
+        <option value="af_heart">Heart · offline</option><option value="af_bella">Bella · offline</option>
+        <option value="bf_emma">Emma (British) · offline</option><option value="am_michael">Michael · offline</option>
+        <option value="online">Microsoft · online</option></select></div>
+      <div class="tog">Send when I stop talking <div class="switch on" id="autoTog"></div></div>
+    </div></div>
+  </aside>
+
+  <main class="main">
+    <div class="chatbar">
+      <button class="cbtn" id="chatsBtn" title="Your past chats"><svg viewBox="0 0 24 24"><path d="M4 5h16v2H4V5Zm0 6h16v2H4v-2Zm0 6h10v2H4v-2Z"/></svg>Chats</button>
+      <button class="cbtn" id="newChat" title="Start a new chat"><svg viewBox="0 0 24 24"><path d="M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6V5Z"/></svg>New chat</button>
+    </div>
+    <div class="top">
+      <h1 id="greet">Hello! <span>What can I do for you?</span></h1>
+      <p>Open apps and sites, write anything, research a topic. Everything runs on this laptop.</p>
+      <div class="chips" id="chips">
+        <div class="chip">Open Notepad</div>
+        <div class="chip">Open YouTube</div>
+        <div class="chip">Write a LinkedIn post about launching our new AI assistant</div>
+        <div class="chip">Open Notepad and write a short poem about rain</div>
+        <div class="chip">Research the effects of AI assistants on critical thinking</div>
+        <div class="chip">What is 18% of 4500</div>
+      </div>
+    </div>
+    <div class="thread" id="thread"></div>
+    <div class="bar">
+      <input id="inp" placeholder="Ask Yuna anything… e.g. “open calculator” or “write an email to Sara”" autocomplete="off">
+      <button class="round" id="mic2" title="Talk (Ctrl+Space)"><svg viewBox="0 0 24 24"><path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-2.08A7 7 0 0 0 19 12h-2Z"/></svg></button>
+      <button class="round send" id="send" title="Send (Enter)"><svg viewBox="0 0 24 24"><path d="M3 20.5 21 12 3 3.5 3 10l12 2-12 2z"/></svg></button>
+    </div>
+  </main>
+</div>
+<div class="toast" id="toast"></div>
+<div class="shade" id="shade"></div>
+<aside class="drawer" id="drawer">
+  <div class="dhead">Chats <button class="cbtn" id="newChat2"><svg viewBox="0 0 24 24"><path d="M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6V5Z"/></svg>New chat</button></div>
+  <input class="dsearch" id="dsearch" placeholder="Search your chats…" autocomplete="off">
+  <div class="dlist" id="dlist"></div>
+</aside>
+
+<script>
+const $ = s => document.querySelector(s);
+const side = $("#side"), bubble = $("#bubble"), thread = $("#thread"), inp = $("#inp");
+let busy = false, history = [], lastText = "", chatId = "c" + Date.now();
+const greetings = ["Good morning!", "Good afternoon!", "Good evening!"];
+const h = new Date().getHours(); $("#greet").firstChild.textContent = (h < 12 ? greetings[0] : h < 18 ? greetings[1] : greetings[2]) + " ";
+
+function mood(m){ side.className = "side " + m + (talking ? " talk" : ""); }
+function say(t){ bubble.textContent = t; }
+function toast(t){ const el = $("#toast"); el.textContent = t; el.classList.add("show"); setTimeout(()=>el.classList.remove("show"), 2200); }
+function esc(s){ return s.replace(/[&<>]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;"}[c])); }
+let stick = true; thread.addEventListener("scroll", () => { stick = thread.scrollHeight - thread.scrollTop - thread.clientHeight < 80; });
+function scroll(force){ if (stick || force === true) thread.scrollTop = thread.scrollHeight; if (thread.children.length > 2) document.querySelector(".top").classList.add("small"); }
+
+/* ---------- voice out: sentence by sentence while Yuna writes ----------
+   offline = natural Piper voice made on this laptop (/api/speak); online = Microsoft's natural voices (text goes to Microsoft) */
+let voiceMode = localStorage.getItem("atlasVoice2") || "af_heart", talking = false, speechGen = 0, curAudio = null, onlineVoice = null;
+const queue = [];
+function pickVoice(){
+  const vs = speechSynthesis.getVoices();
+  onlineVoice = vs.find(v => /online \(natural\)/i.test(v.name) && /aria|jenny|emma|ava/i.test(v.name) && /^en/i.test(v.lang))
+             || vs.find(v => /online \(natural\)/i.test(v.name) && /^en/i.test(v.lang)) || null;
+}
+speechSynthesis.onvoiceschanged = pickVoice; pickVoice();
+function setTalking(on){ talking = on; side.classList.toggle("talk", on); }
+function speakOn(){ return $("#speakTog").classList.contains("on"); }
+function clean(t){ return t.replace(/\[\d+\]/g, "").replace(/[*#_`>]/g, "").replace(/\s+/g, " ").trim(); }
+function fetchVoice(item){
+  if (!item.p) item.p = fetch("/api/speak", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({text: item.text, voice: voiceMode})})
+    .then(r => r.ok ? r.blob() : null).catch(() => null);
+}
+function speak(text){
+  if (!speakOn()) return; text = clean(text || ""); if (!text || !/[a-z0-9]/i.test(text)) return;
+  if (voiceMode === "online" && onlineVoice) {
+    const u = new SpeechSynthesisUtterance(text); u.voice = onlineVoice; u.rate = 1.05;
+    u.onstart = () => setTalking(true);
+    u.onend = u.onerror = () => { if (!speechSynthesis.pending && !speechSynthesis.speaking) setTalking(false); };
+    speechSynthesis.speak(u); return;
+  }
+  queue.push({text, p: null});
+  if (queue.length <= 2) fetchVoice(queue[queue.length - 1]);  // make the next sentence while this one plays
+  if (!curAudio && queue.length === 1) playNext();
+}
+async function playNext(){
+  const gen = speechGen;
+  if (!queue.length) { curAudio = null; setTalking(false); return; }
+  const item = queue[0]; fetchVoice(item); if (queue[1]) fetchVoice(queue[1]);
+  curAudio = "loading";
+  const blob = await item.p; if (gen !== speechGen) return;
+  queue.shift();
+  if (!blob) { curAudio = null; return playNext(); }
+  const a = new Audio(URL.createObjectURL(blob)); curAudio = a; setTalking(true);
+  a.onended = a.onerror = () => { URL.revokeObjectURL(a.src); if (gen === speechGen) { curAudio = null; playNext(); } };
+  a.play().catch(() => { curAudio = null; playNext(); });
+}
+function stopSpeech(){
+  speechGen++; queue.length = 0; if (curAudio && curAudio.pause) curAudio.pause(); curAudio = null;
+  speechSynthesis.cancel(); setTalking(false);
+}
+/* split streaming text into sentences and speak each one as soon as it is complete */
+function Sentencer(){ let buf = "", first = true, pieces = 0; return {
+  push(t){ buf += t; let m;
+    // first words out fast (2026-12-10): at the first pause after 3+ words, else after 6 words; sentences after that
+    if (first && ((m = buf.match(/^(\S+(?:\s+\S+){2,7}?[,;:.!?—])\s+/)) || (m = buf.match(/^(\S+(?:\s+\S+){5})\s+(?=\S+\s)/)))) { buf = buf.slice(m[0].length); first = false; pieces++; speak(m[1]); }
+    // the next two pieces also break at commas, so each is ready before the previous one finishes playing
+    while (!first && pieces < 3 && (m = buf.match(/^(\S+(?:\s+\S+){2,}?[,;:\u2014])\s+/))) { buf = buf.slice(m[0].length); pieces++; speak(m[1]); }
+    while ((m = buf.match(/^([\s\S]{12,}?[.!?:;](?:["')\]]+)?)(\s+)|^([\s\S]*?\S[\s\S]*?)\n+/))) {
+      const sent = m[1] || m[3]; buf = buf.slice(m[0].length); first = false; pieces++; speak(sent); } },
+  flush(){ if (buf.trim()) speak(buf); buf = ""; } }; }
+const vsel = $("#voiceSel"); vsel.value = voiceMode;
+vsel.onchange = () => { voiceMode = vsel.value; localStorage.setItem("atlasVoice2", voiceMode); stopSpeech();
+  if (voiceMode === "online" && !onlineVoice) { pickVoice(); if (!onlineVoice) toast("Microsoft's online voices aren't available right now."); }
+  speak("Hi! This is how I sound now. Do you like it?"); };
+
+/* ---------- messages ---------- */
+function addMe(t){ const d = document.createElement("div"); d.className = "msg me"; d.textContent = t; thread.appendChild(d); stick = true; scroll(true); }
+function addBot(){
+  const d = document.createElement("div"); d.className = "msg bot";
+  d.innerHTML = '<div class="who"><i></i>Yuna</div><div class="status"></div><div class="text"></div><div class="srcwrap"></div><div class="foot"></div>';
+  thread.appendChild(d); scroll(); return d;
+}
+
+async function ask(text){
+  text = (text || "").trim(); if (!text || busy) return;
+  busy = true; inp.value = ""; addMe(text); stopSpeech();
+  const talk = Sentencer(), t0 = performance.now(), said = [];
+  let c = null;  // the current answer card; one request can make several (one per step)
+  function newCard(){
+    const el = addBot();
+    c = {el, st: el.querySelector(".status"), tx: el.querySelector(".text"), foot: el.querySelector(".foot"), body: "", final: null, t: performance.now()};
+    c.st.textContent = "Thinking";
+  }
+  function hasContent(){ return c && (c.body || c.final); }
+  function finish(card){  // footer: time, words, and Copy (every answer can be copied)
+    if (!card || !card.final || !card.final.text || card.foot.childElementCount) return;
+    const f = card.final, secs = ((performance.now() - card.t) / 1000).toFixed(1);
+    card.foot.innerHTML = `<span class="meta">${f.words ? f.words + " words · " : ""}${secs}s</span>`;
+    const bCopy = btn("Copy", () => { navigator.clipboard.writeText(f.text); toast("Copied!"); });
+    if (f.kind === "writing" || f.kind === "research") {
+      const bNote = btn(f.saved ? "In Notepad ✓" : "Put in Notepad", async () => {
+        const rr = await fetch("/api/notepad", {method:"POST", body: JSON.stringify({text: f.text, title: f.text.split("\n")[0]})});
+        const j = await rr.json(); toast(j.path ? "Saved and opened in Notepad" : ("Couldn't: " + j.error));
+      });
+      const bSay = btn("Read aloud", () => { stopSpeech(); const r = Sentencer(); r.push(f.text + "\n"); r.flush(); });
+      card.foot.prepend(bSay); card.foot.prepend(bNote);
+    }
+    card.foot.prepend(bCopy); scroll();
+  }
+  newCard(); mood("think"); say("Let me see…");
+  try {
+    const r = await fetch("/api/ask", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({text, history, last: lastText, chat_id: chatId, source: "window"})});
+    const reader = r.body.getReader(), dec = new TextDecoder(); let buf = "";
+    while (true) {
+      const {value, done} = await reader.read(); if (done) break;
+      buf += dec.decode(value, {stream:true}); let i;
+      while ((i = buf.indexOf("\n")) >= 0) {
+        const line = buf.slice(0, i); buf = buf.slice(i + 1); if (!line.trim()) continue;
+        const ev = JSON.parse(line);
+        if (ev.type === "card") { if (hasContent()) { finish(c); newCard(); } }
+        else if (ev.type === "status") { if (c.st.isConnected) c.st.textContent = ev.text.replace(/\.\.\.$/, ""); say(ev.text); mood(ev.mood || "think"); }
+        else if (ev.type === "token") { if (!c.body) { c.st.remove(); mood("think"); say("Writing…"); } c.body += ev.text; talk.push(ev.text); c.tx.innerHTML = esc(c.body) + '<span class="caret"></span>'; scroll(); }
+        else if (ev.type === "ack") { speak(ev.text); }
+        else if (ev.type === "confirm") { c.st.remove(); c.tx.textContent = ev.note || ""; c.el.insertBefore(draftCard(ev), c.foot);
+          c.body = ev.body; c.final = {text: ev.body, kind: "draft"}; mood("happy"); say(ev.note || "Here's the draft."); speak(ev.note); said.push("(draft to " + ev.to + ") " + ev.body); scroll(); }
+        else if (ev.type === "clipboard") { navigator.clipboard.writeText(ev.text).catch(() => toast("Couldn't copy")); }
+        else if (ev.type === "sources") {
+          c.el.querySelector(".srcwrap").innerHTML = '<div class="sources">' + ev.items.map((s, k) =>
+            `<a href="${s.url}" target="_blank">[${k+1}] ${esc(s.title)}</a>`).join("") + "</div>";
+        }
+        else if (ev.type === "say") { c.st.remove(); c.tx.textContent = ev.text; c.body = ev.text; mood(ev.kind === "ask" ? "listen" : "happy"); say(ev.text); speak(ev.text);
+          c.final = {text: ev.text, kind: ev.kind}; said.push(ev.text); finish(c); }
+        else if (ev.type === "done") { c.final = ev; c.tx.textContent = ev.text; talk.flush(); mood("happy"); say(ev.say || "Done!"); if (ev.say) speak(ev.say);
+          said.push(ev.text.slice(0, 1500)); lastText = ev.text; finish(c); }
+        else if (ev.type === "error") { c.st.remove(); c.el.classList.add("err"); c.tx.textContent = "Oops: " + ev.text; mood("oops"); say("Hmm, that didn't work."); speak("Sorry, that didn't work."); }
+        else if (ev.type === "end") {
+          if (c && !hasContent() && !c.el.classList.contains("err")) c.el.remove();
+          history.push({role:"user", content:text});
+          if (said.length) history.push({role:"assistant", content: said.join("\n").slice(0, 1500)});
+          setTimeout(() => { if (!busy) mood("idle"); }, 2600);
+        }
+      }
+    }
+  } catch (e) { c.el.classList.add("err"); c.tx.textContent = "Oops: " + e; mood("oops"); }
+  busy = false;
+}
+/* a message draft: the owner can edit it; it is sent ONLY when they press Send here */
+function draftCard(ev){
+  const names = {gmail: "Email (Gmail)", whatsapp: "WhatsApp", linkedin: "LinkedIn", test: "Test (nothing is sent)"};
+  const d = document.createElement("div"); d.className = "draft";
+  d.innerHTML = `<div class="lbl">${esc(names[ev.channel] || ev.channel)} · to</div><input class="to">` +
+    (ev.channel === "gmail" ? `<div class="lbl">Subject</div><input class="subj">` : "") +
+    `<div class="lbl">Message</div><textarea class="body"></textarea>
+     <div class="row"><button class="btn send">Send</button><button class="btn cancel">Cancel</button><span class="state">Not sent</span></div>`;
+  d.querySelector(".to").value = ev.to || ""; d.querySelector(".body").value = ev.body || "";
+  if (d.querySelector(".subj")) d.querySelector(".subj").value = ev.subject || "";
+  const state = d.querySelector(".state"), bSend = d.querySelector(".send"), bCancel = d.querySelector(".cancel");
+  bSend.onclick = async () => {
+    bSend.disabled = bCancel.disabled = true; state.textContent = "Sending…";
+    try {
+      const r = await fetch("/api/send", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({
+        id: ev.id, to: d.querySelector(".to").value, subject: d.querySelector(".subj") ? d.querySelector(".subj").value : "",
+        body: d.querySelector(".body").value})});
+      const j = await r.json();
+      if (j.ok) { state.textContent = "✓ " + j.text; d.querySelectorAll("input,textarea").forEach(x => x.readOnly = true); mood("happy"); say(j.text); speak(j.text); }
+      else { state.textContent = "Not sent: " + j.error; bSend.disabled = bCancel.disabled = false; mood("oops"); say(j.error); }
+    } catch (e) { state.textContent = "Not sent: " + e; bSend.disabled = bCancel.disabled = false; }
+  };
+  bCancel.onclick = () => { state.textContent = "Cancelled, nothing sent"; bSend.disabled = bCancel.disabled = true; };
+  return d;
+}
+function btn(t, f){ const b = document.createElement("button"); b.className = "btn"; b.textContent = t; b.onclick = f; return b; }
+
+$("#send").onclick = () => ask(inp.value);
+inp.addEventListener("keydown", e => { if (e.key === "Enter") ask(inp.value); });
+document.querySelectorAll(".chip").forEach(c => c.onclick = () => ask(c.textContent));
+/* ---------- chats (ChatGPT-style list of past conversations) ---------- */
+let chatList = [];
+function dayLabel(t){ const d = new Date(t.replace(" ", "T")), now = new Date(), y = new Date(now - 864e5);
+  if (d.toDateString() === now.toDateString()) return "Today"; if (d.toDateString() === y.toDateString()) return "Yesterday";
+  if (now - d < 7 * 864e5) return "This week"; return d.toLocaleDateString(undefined, {month: "long", year: "numeric"}); }
+function drawList(){
+  const q = $("#dsearch").value.trim().toLowerCase(), box = $("#dlist"); box.innerHTML = ""; let group = "";
+  const items = chatList.filter(c => !q || (c.title + " " + c.text).toLowerCase().includes(q));
+  if (!items.length) { box.innerHTML = '<div class="dempty">' + (q ? "No chats match that." : "No chats yet. Ask me something!") + "</div>"; return; }
+  for (const c of items) {
+    const g = dayLabel(c.updated); if (g !== group) { group = g; const h = document.createElement("div"); h.className = "dgroup"; h.textContent = g; box.appendChild(h); }
+    const it = document.createElement("div"); it.className = "ditem" + (c.id === chatId ? " on" : "");
+    it.innerHTML = "<b></b><small></small>"; it.querySelector("b").textContent = c.title;
+    it.querySelector("small").textContent = c.updated.slice(11, 16) + " · " + c.count + (c.count === 1 ? " message" : " messages") + (c.source === "buddy" ? " · from the corner buddy" : "");
+    it.onclick = () => openChat(c.id); box.appendChild(it);
+  }
+}
+async function showChats(on){
+  $("#drawer").classList.toggle("show", on); $("#shade").classList.toggle("show", on);
+  if (on) { try { chatList = (await (await fetch("/api/chats")).json()).chats || []; } catch (e) { chatList = []; } drawList(); $("#dsearch").focus(); }
+}
+function freshThread(){ stopSpeech(); thread.innerHTML = ""; history = []; lastText = ""; document.querySelector(".top").classList.remove("small"); }
+function newChat(){ if (busy) return; freshThread(); chatId = "c" + Date.now(); showChats(false); inp.focus(); }
+async function openChat(id){
+  if (busy) return;
+  const j = await (await fetch("/api/chat?id=" + encodeURIComponent(id))).json();
+  freshThread(); chatId = id; document.querySelector(".top").classList.add("small");
+  for (const r of j.items || []) {
+    addMe(r.you || "(voice)");
+    const a = (r.atlas || []).join("\n\n"), el = addBot();
+    el.querySelector(".status").textContent = r.time.slice(0, 16);
+    el.querySelector(".text").textContent = a || "(no answer saved)";
+    if (a) { const b = btn("Copy", () => { navigator.clipboard.writeText(a); toast("Copied!"); }); el.querySelector(".foot").appendChild(b); }
+    history.push({role: "user", content: r.you || ""}); if (a) history.push({role: "assistant", content: a.slice(0, 1500)});
+    lastText = a || lastText;
+  }
+  history = history.slice(-12); showChats(false); stick = true; scroll(true);
+}
+$("#chatsBtn").onclick = () => showChats(true);
+$("#newChat").onclick = newChat; $("#newChat2").onclick = newChat;
+$("#shade").onclick = () => showChats(false);
+$("#dsearch").oninput = drawList;
+document.addEventListener("keydown", e => { if (e.key === "Escape") showChats(false); });
+document.querySelectorAll(".switch").forEach(s => s.onclick = () => s.classList.toggle("on"));
+$("#gear").onclick = () => $("#settings").classList.add("show");
+$("#setClose").onclick = () => $("#settings").classList.remove("show");
+$("#settings").onclick = e => { if (e.target.id === "settings") $("#settings").classList.remove("show"); };
+
+/* ---------- voice in: record 16 kHz WAV in the page, whisper.cpp turns it into text on this laptop ---------- */
+let rec = null;
+async function startRec(){
+  if (rec || busy) return;
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({audio: {channelCount:1, echoCancellation:true, noiseSuppression:true}});
+    const ctx = new AudioContext(), src = ctx.createMediaStreamSource(stream), proc = ctx.createScriptProcessor(4096, 1, 1);
+    // Wait for a real pause before sending: learn this room's background level first, then send only after
+    // ~1.8 s of quiet (2026-12-10: 1.0 s with a fixed level cut the owner off mid-sentence).
+    const chunks = []; let silentFor = 0, heard = 0, floor = null, t = 0;
+    proc.onaudioprocess = e => {
+      const d = e.inputBuffer.getChannelData(0); chunks.push(new Float32Array(d));
+      let s = 0; for (let i = 0; i < d.length; i += 8) s += d[i] * d[i]; const rms = Math.sqrt(s / (d.length / 8));
+      const dt = d.length / ctx.sampleRate; t += dt;
+      if (floor === null) floor = rms; else if (rms < floor * 1.5) floor = floor * 0.9 + rms * 0.1;
+      const loud = rms > Math.max(0.008, floor * 2.5);
+      if (loud) { heard += dt; silentFor = 0; } else if (heard) silentFor += dt;
+      if (heard > 0.4 && silentFor > 1.8 && $("#autoTog").classList.contains("on")) stopRec();
+    };
+    src.connect(proc); proc.connect(ctx.destination);
+    rec = {stream, ctx, proc, chunks, rate: ctx.sampleRate, t0: Date.now()};
+    stopSpeech(); mood("listen"); say("I'm listening…");
+    $("#mic").classList.add("on"); $("#mic2").classList.add("on");
+    setTimeout(() => { if (rec && Date.now() - rec.t0 > 14000) stopRec(); }, 15000);  // ears hear ~15 s per command
+  } catch (e) { mood("oops"); say("I can't hear you: allow the microphone for Yuna."); }
+}
+async function stopRec(){
+  if (!rec) return; const r = rec; rec = null;
+  r.proc.disconnect(); r.stream.getTracks().forEach(t => t.stop()); r.ctx.close();
+  $("#mic").classList.remove("on"); $("#mic2").classList.remove("on");
+  mood("think"); say("Got it, one sec…");
+  const wav = toWav(r.chunks, r.rate);
+  try {
+    const res = await fetch("/api/voice", {method:"POST", headers:{"Content-Type":"audio/wav"}, body: wav});
+    const j = await res.json();
+    const t = (j.text || "").replace(/\[.*?\]|\(.*?\)/g, "").trim();
+    if (!t) { mood("idle"); say("I didn't catch that. Try again?"); return; }
+    say("I heard: \u201c" + t + "\u201d"); ask(t);
+  } catch (e) { mood("oops"); say("My ears aren't ready yet. Try again in a moment."); }
+}
+function toWav(chunks, rate){
+  let n = chunks.reduce((a, c) => a + c.length, 0); const all = new Float32Array(n); let o = 0;
+  for (const c of chunks) { all.set(c, o); o += c.length; }
+  const ratio = rate / 16000, m = Math.floor(n / ratio), pcm = new Int16Array(m);
+  for (let i = 0; i < m; i++) { const a = Math.floor(i * ratio), b = Math.min(n, Math.floor((i + 1) * ratio)); let s = 0;
+    for (let j = a; j < b; j++) s += all[j]; const v = Math.max(-1, Math.min(1, s / Math.max(1, b - a))); pcm[i] = v < 0 ? v * 0x8000 : v * 0x7fff; }
+  const buf = new ArrayBuffer(44 + pcm.length * 2), v = new DataView(buf);
+  const w = (p, s) => { for (let i = 0; i < s.length; i++) v.setUint8(p + i, s.charCodeAt(i)); };
+  w(0, "RIFF"); v.setUint32(4, 36 + pcm.length * 2, true); w(8, "WAVE"); w(12, "fmt "); v.setUint32(16, 16, true);
+  v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, 16000, true); v.setUint32(28, 32000, true);
+  v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, "data"); v.setUint32(40, pcm.length * 2, true);
+  new Int16Array(buf, 44).set(pcm); return new Blob([buf], {type: "audio/wav"});
+}
+const toggleRec = () => rec ? stopRec() : startRec();
+$("#mic").onclick = toggleRec; $("#mic2").onclick = toggleRec;
+document.addEventListener("keydown", e => { if (e.ctrlKey && e.code === "Space") { e.preventDefault(); toggleRec(); }
+  if (e.key === "Escape") stopSpeech(); });
+
+/* ---------- engines + keep-alive ---------- */
+fetch("/api/warm", {method:"POST"});
+async function health(){
+  try { const j = await (await fetch("/api/health")).json();
+    $("#dBrain").className = "dot " + (j.brain ? "ok" : "wait"); $("#dEars").className = "dot " + (j.ears ? "ok" : "wait"); } catch(e){}
+}
+health(); setInterval(health, 4000);
+setInterval(() => fetch("/api/ping", {method:"POST"}).catch(()=>{}), 5000);
+</script>
+</body>
+</html>

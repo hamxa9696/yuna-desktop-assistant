@@ -1,0 +1,25 @@
+<!DOCTYPE html><html><head><title>New lead - Demo CRM</title>
+<style>body{font-family:sans-serif} .hidden{display:none} nav a{margin:4px}</style></head><body>
+<nav><a href="#">Home</a><a href="#">Leads</a><a href="#">Deals</a><a href="#">Reports</a><a href="#">Settings</a></nav>
+<h1>Add a new lead</h1>
+<p>Fill in the details of the new lead. Fields marked * are required. Leads are assigned to the
+owner automatically. You can edit them later from the Leads page. Duplicate emails are merged.</p>
+<form id="f">
+  <label for="fn">First name *</label><input id="fn" name="first" required>
+  <label for="ln">Last name *</label><input id="ln" name="last" required>
+  <label>Email * <input type="email" name="email" required></label>
+  <input name="phone" type="tel" placeholder="Phone">
+  <label for="co">Company</label><input id="co" name="company">
+  <label for="src">Source</label>
+  <select id="src" name="source"><option></option><option>Website</option><option>Referral</option><option>Event</option><option>Cold outreach</option></select>
+  <label for="val">Deal value (USD)</label><input id="val" name="value" type="number">
+  <label for="notes">Notes</label><textarea id="notes" name="notes"></textarea>
+  <label><input type="checkbox" name="consent"> Agreed to be contacted</label>
+  <input type="hidden" name="csrf" value="x">
+  <input class="hidden" name="trap">
+  <button type="button" id="save">Save draft</button>
+  <button type="submit">Submit lead</button>
+</form>
+<footer><p>Demo CRM. Terms. Privacy. Help centre. Contact support.</p></footer>
+<script>document.getElementById('f').onsubmit=e=>{e.preventDefault();document.title='SUBMITTED';}</script>
+</body></html>
