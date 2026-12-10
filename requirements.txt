@@ -1,11 +1,13 @@
-# Yuna desktop assistant (Windows 10/11, Python 3.10+). The core is standard-library Python; these power the app parts.
+# Yuna desktop assistant: Windows 10/11 (Python 3.10+) or macOS 13+ (Python 3.12, installed by Install-on-Mac).
+# The core is standard-library Python; these power the app parts.
 kokoro-onnx==0.6.1      # natural offline voice (Kokoro-82M)
 onnxruntime==1.23.2
 numpy==2.2.6
-pywebview==6.2.1        # floating corner buddy window (uses Microsoft Edge WebView2)
-pythonnet==3.1.0
+pywebview==6.2.1        # floating corner buddy window (WebView2 on Windows, WebKit on a Mac; pulls pyobjc on a Mac)
 bottle==0.13.5
 proxy-tools==0.1.0
 pillow==12.3.0          # icon drawing, screen grabs in tests
-playwright==1.65.3      # drives the installed Microsoft Edge (deep web search, messaging drafts)
-pywinauto==0.6.9        # types into desktop apps (Notepad, ChatGPT app...)
+playwright==1.65.3      # drives the installed Edge/Chrome (deep web search, messaging drafts)
+pythonnet==3.1.0; sys_platform == "win32"     # Windows buddy window tricks
+pywinauto==0.6.9; sys_platform == "win32"     # types into Windows desktop apps
+faster-whisper>=1.1,<2; sys_platform == "darwin"  # the ears on a Mac (same whisper base.en model, in-process)

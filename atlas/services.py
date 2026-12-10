@@ -10,10 +10,12 @@ import urllib.request
 import uuid
 from pathlib import Path
 
+from atlas import hostos
+
 ROOT = Path(__file__).resolve().parent.parent
 LLM = "http://127.0.0.1:8792"
 EARS = "http://127.0.0.1:8793"
-NO_WINDOW = 0x08000000
+NO_WINDOW = hostos.NO_WINDOW  # hide engine windows on Windows (0 = nothing to hide elsewhere)
 LOGS = ROOT / "bench" / "logs"
 
 LLM_CMD = [str(ROOT / "engine/b13098/vulkan/llama-server.exe"), "-m", str(ROOT / "models/qwen3.5-4b/Qwen3.5-4B-Q4_K_M.gguf"),
@@ -22,6 +24,11 @@ LLM_CMD = [str(ROOT / "engine/b13098/vulkan/llama-server.exe"), "-m", str(ROOT /
 EARS_CMD = [str(ROOT / "engine/whisper/Release/whisper-server.exe"), "-m", str(ROOT / "models/whisper/ggml-base.en-q5_1.bin"),
             "-t", "4", "--port", "8793", "-l", "en", "-nt", "-ac", "768"]
 # -l en: no language-guessing pass; -nt: no timestamps; -ac 768: listen window ~15 s; base.en (2026-12-10): 5 s -> 1.3 s, same accuracy on commands
+if hostos.IS_MAC:  # Apple Silicon (2026-12-10): llama.cpp's official macOS build uses the Apple GPU (Metal) by itself
+    LLM_CMD = [str(ROOT / "engine/mac/llama/llama-server"), "-m", str(ROOT / "models/qwen3.5-4b/Qwen3.5-4B-Q4_K_M.gguf"),
+               "-ngl", "99", "-t", "4", "-c", "8192", "-np", "1", "-fa", "on",
+               "--port", "8792", "--jinja", "--slot-save-path", str(ROOT / "workspace" / "kv")]
+    EARS_CMD = []  # Mac ears run inside Yuna (faster-whisper, see _mac_ears); no separate server
 
 _procs: list[subprocess.Popen] = []
 model_lock = threading.Lock()  # one job at a time on the model
@@ -55,7 +62,38 @@ def start_brain() -> bool:
 
 
 def start_ears() -> bool:
+    if hostos.IS_MAC:
+        try:
+            _mac_ears()
+            return True
+        except Exception as e:
+            print("ears failed to load:", e, flush=True)
+            return False
     return start(EARS_CMD, EARS + "/", "app_ears.log", 60)
+
+
+_ears = {"m": None}
+
+
+def _mac_ears():
+    """Speech -> text on a Mac: the same whisper base.en model, run in-process by faster-whisper (CTranslate2, int8).
+    No extra program to download or allow; the model files come from Hugging Face (Systran/faster-whisper-base.en)."""
+    if _ears["m"] is None:
+        from faster_whisper import WhisperModel
+        local = ROOT / "models" / "whisper" / "faster-whisper-base.en"
+        _ears["m"] = WhisperModel(str(local) if local.exists() else "base.en", device="cpu", compute_type="int8",
+                                  cpu_threads=4)
+    return _ears["m"]
+
+
+def _transcribe_mac(wav: bytes) -> str:
+    import io
+    import wave
+    import numpy as np
+    with wave.open(io.BytesIO(wav)) as w:
+        a = np.frombuffer(w.readframes(w.getnframes()), dtype="<i2").astype("float32") / 32768.0
+    segs, _ = _mac_ears().transcribe(a, language="en", beam_size=1, initial_prompt=HINT_WORDS, vad_filter=False)
+    return " ".join(s.text.strip() for s in segs).strip()
 
 
 def stop_all() -> None:
@@ -154,6 +192,8 @@ HINT_WORDS = ("Yuna, open Codex. Hey Yuna. Open ChatGPT. Open Claude. Cyberpsych
 
 def transcribe(wav: bytes) -> str:
     """Speech -> text with whisper.cpp (local, offline). wav = 16 kHz mono 16-bit."""
+    if hostos.IS_MAC:
+        return _transcribe_mac(wav)
     if not start_ears():
         raise RuntimeError("speech engine did not start")
     b = uuid.uuid4().hex

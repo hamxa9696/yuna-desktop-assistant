@@ -9,13 +9,20 @@ Clicks (2026-12-10): Windows decides click-through from the window's own backgro
 top, so the WHOLE window was click-through and the owner's clicks did nothing. The page reports where its visible
 parts are (set_hit) and we paint those spots in an almost identical grey (241,240,240) under the page: invisible,
 but no longer the see-through colour, so they catch clicks.
+
+macOS (2026-12-10): a borderless, see-through window works there as it is (Cocoa draws only the page's visible
+pixels), so none of the colour-key or click-painting tricks are needed; screen size and mouse position come from
+AppKit (pyobjc, installed with pywebview on a Mac).
 """
 from __future__ import annotations
 
 import ctypes
+import sys
 import threading
 import time
 from pathlib import Path
+
+IS_MAC = sys.platform == "darwin"
 
 TITLE = "Yuna"
 W, H = 400, 560
@@ -27,6 +34,9 @@ class Api:
         self._window = None
 
     def cursor(self):
+        if IS_MAC:
+            cx, cy = _mac_cursor()
+            return {"cx": cx, "cy": cy, "wx": self._window.x, "wy": self._window.y, "scale": 1.0}
         pt = ctypes.wintypes.POINT()
         ctypes.windll.user32.GetCursorPos(ctypes.byref(pt))
         x, y = self._window.x, self._window.y
@@ -37,6 +47,8 @@ class Api:
 
     def set_hit(self, areas, inner_w):
         """Make the visible parts clickable (see the module note). areas: [[kind, x, y, w, h], ...] in page pixels."""
+        if IS_MAC:
+            return  # not needed on a Mac (see the module note)
         try:
             from System import Action
             form = self._window.native
@@ -52,7 +64,23 @@ class Api:
         self._window.destroy()
 
 
+def _mac_screen():
+    from AppKit import NSScreen
+    scr = NSScreen.mainScreen()
+    return scr.frame(), scr.visibleFrame()
+
+
+def _mac_cursor():
+    """Mouse position in top-left screen points (AppKit counts from the bottom-left)."""
+    from AppKit import NSEvent
+    loc = NSEvent.mouseLocation()
+    frame, _ = _mac_screen()
+    return int(loc.x), int(frame.size.height - loc.y)
+
+
 def _scale() -> float:
+    if IS_MAC:
+        return 1.0  # pywebview works in points on a Mac
     try:
         return ctypes.windll.shcore.GetScaleFactorForDevice(0) / 100.0
     except Exception:
@@ -60,6 +88,11 @@ def _scale() -> float:
 
 
 def _work_area():
+    if IS_MAC:  # the screen minus the menu bar and the Dock, as left, top, right, bottom from the top-left
+        frame, vis = _mac_screen()
+        h = frame.size.height
+        left, right = vis.origin.x, vis.origin.x + vis.size.width
+        return int(left), int(h - (vis.origin.y + vis.size.height)), int(right), int(h - vis.origin.y)
     import ctypes.wintypes as wt
     r = wt.RECT()
     ctypes.windll.user32.SystemParametersInfoW(0x30, 0, ctypes.byref(r), 0)  # SPI_GETWORKAREA (screen minus taskbar)
@@ -101,8 +134,9 @@ def _paint_hit(form, areas, inner_w) -> None:
 
 def run(url: str, on_full, on_quit) -> None:
     """Show the buddy (blocks until it is closed)."""
-    import ctypes.wintypes  # noqa: F401  (for POINT)
     import webview
+    if not IS_MAC:
+        import ctypes.wintypes  # noqa: F401  (for POINT)
     left, top, right, bottom = _work_area()
     k = _scale()
     w, h = int(W * k), int(H * k)  # pywebview sizes and places in screen pixels
@@ -111,5 +145,8 @@ def run(url: str, on_full, on_quit) -> None:
     win = webview.create_window(TITLE, url + "buddy", js_api=api, width=w, height=h, x=x, y=y, frameless=True,
                                 on_top=True, transparent=True, easy_drag=False, resizable=False, background_color="#F0F0F0")
     api._window = win
+    if IS_MAC:
+        webview.start(private_mode=False, storage_path=None)
+        return
     win.events.shown += lambda: threading.Thread(target=_make_see_through, args=(TITLE,), daemon=True).start()
     webview.start(private_mode=False, storage_path=None, icon=str(Path(__file__).with_name("yuna.ico")))

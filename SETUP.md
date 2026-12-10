@@ -1,5 +1,7 @@
 # Setting up Yuna on Windows
 
+(On a Mac, use the one-click installer in [Install-on-Mac](Install-on-Mac/) instead.)
+
 Yuna runs entirely on your own laptop. Nothing below costs money; all downloads come from the official project pages.
 
 ## 1. Python and packages
@@ -13,7 +15,7 @@ Yuna runs entirely on your own laptop. Nothing below costs money; all downloads 
 
 ## 2. The brain (writing model)
 - **llama.cpp** release **b13098**, Windows **Vulkan** build, from https://github.com/ggml-org/llama.cpp/releases → unzip into `engine/b13098/vulkan/` (so `engine/b13098/vulkan/llama-server.exe` exists).
-- **Qwen3.5-4B-Instruct, GGUF Q4_K_M** (about 2.7 GB) from the official Qwen page on Hugging Face → `models/qwen3.5-4b/Qwen3.5-4B-Q4_K_M.gguf`.
+- **Qwen3.5-4B-Instruct, GGUF Q4_K_M** (about 3.0 GB) from ggml-org/Qwen3.5-4B-GGUF on Hugging Face (llama.cpp's official org) → `models/qwen3.5-4b/Qwen3.5-4B-Q4_K_M.gguf`.
 - The settings are in `atlas/services.py` (`LLM_CMD`). On a PC without a Vulkan graphics card, use the CPU build and remove `-dev Vulkan1 -ngl 99`.
 
 ## 3. The ears (speech to text)

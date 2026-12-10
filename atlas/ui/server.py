@@ -229,11 +229,9 @@ def keep_recording(wav: bytes, text: str, keep: int = 30) -> None:
 
 
 def find_edge() -> str | None:
-    for p in (shutil.which("msedge"), r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
-              r"C:\Program Files\Microsoft\Edge\Application\msedge.exe"):
-        if p and Path(p).exists():
-            return p
-    return None
+    """The browser for the full window: Edge on Windows; Chrome, Edge, Brave or Chromium on a Mac."""
+    from atlas import hostos
+    return hostos.find_browser()
 
 
 def open_window(url: str):

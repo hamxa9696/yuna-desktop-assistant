@@ -36,7 +36,7 @@ def ensure(first_url: str = "about:blank") -> None:
     from atlas.ui.server import find_edge
     edge = find_edge()
     if not edge:
-        raise RuntimeError("Microsoft Edge was not found")
+        raise RuntimeError("No Chromium browser was found (Microsoft Edge on Windows; Chrome or Edge on a Mac)")
     PROFILE.mkdir(parents=True, exist_ok=True)
     subprocess.Popen([edge, "--user-data-dir=" + str(PROFILE), "--remote-debugging-port=%d" % PORT,
                       "--remote-debugging-address=127.0.0.1", "--no-first-run", "--no-default-browser-check",

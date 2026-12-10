@@ -263,3 +263,15 @@ def type_into(name: str, text: str, enter: bool = False, new_chat: bool = True) 
         box.type_keys("{ENTER}", set_foreground=True)
         sent = True
     return {"app": app["Name"], "typed": True, "entered": sent, "new_chat": started_new}
+
+
+# ---------- macOS (2026-12-10): the same names, Mac versions (atlas/macos.py). find_app above is shared: it reads
+# app_index() and ALIASES, which point at the Mac app list here.
+import sys as _sys  # noqa: E402
+
+if _sys.platform == "darwin":
+    from atlas import macos as _mac  # noqa: E402
+    app_index = _mac.app_index  # noqa: F811
+    ALIASES = {**ALIASES, **_mac.ALIASES}
+    open_app, close_ours, read_text = _mac.open_app, _mac.close_ours, _mac.read_text  # noqa: F811
+    front_title, bring_to_front, type_into = _mac.front_title, _mac.bring_to_front, _mac.type_into  # noqa: F811

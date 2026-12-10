@@ -18,7 +18,7 @@ import time
 import webbrowser
 from pathlib import Path
 
-from atlas import agent, research, services
+from atlas import agent, hostos, research, services
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT_DIR = ROOT / "workspace" / "writing"
@@ -168,7 +168,7 @@ def open_target(target: str) -> str:
         t = squeezed
     if t in FOLDERS:
         p = Path.home() / FOLDERS[t]
-        os.startfile(str(p))
+        hostos.open_path(p)
         apps.bring_to_front(FOLDERS[t])
         return "your %s folder" % FOLDERS[t]
     in_browser = bool(re.search(r"\b(?:browser|website|site|web|online|chrome|edge)\b", target, re.I))
@@ -178,7 +178,7 @@ def open_target(target: str) -> str:
         if app:
             apps.open_app(app["Name"])
             if not apps.bring_to_front(app["Name"], 4):
-                return app["Name"] + " (it opened behind; check the taskbar)"
+                return app["Name"] + " (it opened behind; check the %s)" % hostos.TASKBAR
             return app["Name"]
     if t in SITES:
         webbrowser.open(SITES[t])
@@ -192,7 +192,7 @@ def open_target(target: str) -> str:
     if app:
         apps.open_app(app["Name"])
         if not apps.bring_to_front(app["Name"], 4):
-            return app["Name"] + " (it opened behind; check the taskbar)"
+            return app["Name"] + " (it opened behind; check the %s)" % hostos.TASKBAR
         return app["Name"]
     raise LookupError("I couldn't find an app or site called \"%s\"." % target)
 
@@ -262,6 +262,10 @@ def put_in_notepad(text: str, title: str = "atlas") -> str:
     p.write_text(text, encoding="utf-8")
     import subprocess
     from atlas import apps
+    if hostos.IS_MAC:  # TextEdit is the Mac's Notepad; `open -e` shows the file in it and brings it to the front
+        if subprocess.run(["open", "-e", str(p)], timeout=30).returncode != 0:
+            raise RuntimeError("I saved it as %s, but TextEdit didn't open. It's in your writing folder." % p.name)
+        return str(p)
     try:
         apps.open_app("notepad", str(p))
     except Exception:
@@ -506,6 +510,9 @@ def run_step(step: dict, ctx: dict) -> str:
                                      "Sign in to the ones you want me to use; I never see your passwords."})
         return "opened sign-in tabs"
     if do == "app":
+        if hostos.IS_MAC:
+            raise RuntimeError("Working step by step inside other apps is Windows-only for now. On a Mac I can open "
+                               "apps, type into them, and do everything in the browser.")
         from atlas import appagent
         app, _, task = arg.partition(":")
         if not task.strip():
