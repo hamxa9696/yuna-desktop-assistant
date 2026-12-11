@@ -407,6 +407,41 @@ class MacWiringTests(unittest.TestCase):
             importlib.reload(services)
 
 
+class WindowsOnlyEngineTests(unittest.TestCase):
+    def test_llamacpp_library_engine_is_windows_only(self):
+        """2026-12-11 (owner): the in-process llama.cpp brain is for Windows only; Macs keep MLX / llama-server."""
+        import importlib.util
+        from unittest import mock
+        from atlas import hostos
+        if not importlib.util.find_spec("llguidance"):
+            self.skipTest("needs llguidance")
+        tmp = Path(tempfile.mkdtemp())
+        src = (ROOT / "atlas" / "services.py").read_text(encoding="utf-8")
+
+        def cmd(win, mac, mlx_model=False):
+            (tmp / "models" / "qwen3.5-4b").mkdir(parents=True, exist_ok=True)
+            (tmp / "models" / "qwen3.5-4b" / "tokenizer.json").write_text("{}")
+            m = tmp / "models" / "qwen3.5-4b-mlx" / "model.safetensors"
+            m.parent.mkdir(parents=True, exist_ok=True)
+            if mlx_model:
+                m.write_bytes(b"x")
+            elif m.exists():
+                m.unlink()
+            with mock.patch.object(hostos, "IS_WIN", win), mock.patch.object(hostos, "IS_MAC", mac):
+                ns = {"__name__": "svc_test", "__file__": str(tmp / "atlas" / "services.py")}
+                exec(compile(src, "services.py", "exec"), ns)
+            return ns["LLM_CMD"]
+        try:
+            self.assertIn("llamacpp", cmd(True, False))                    # Windows: the new engine
+            for mlx in (False, True):                                       # Mac, with and without the MLX model
+                c = cmd(False, True, mlx)
+                self.assertNotIn("llamacpp", c)
+                self.assertNotIn("--engine", c)
+            self.assertNotIn("llamacpp", cmd(False, False))                 # Linux/other: untouched
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+
 class ClosedObjectTests(unittest.TestCase):
     def test_objects_closed_unless_schema_says(self):
         from atlas.mlxserver import closed_objects
