@@ -1,0 +1,47 @@
+--- llama.cpp-b13098/ggml/src/ggml-vulkan/ggml-vulkan.cpp	2026-12-08 18:17:02.000000000 +0500
++++ llama.cpp-b13098/ggml/src/ggml-vulkan/ggml-vulkan.cpp	2026-12-11 15:12:30.310120200 +0500
+@@ -3529,6 +3529,9 @@
+         rm_stdq = 2;
+         rm_stdq_int = 2;
+     }
++    // Atlas: rows per mul_mat_vec shader can be tuned at run time
++    if (const char * e = getenv("GGML_VK_RM_STDQ")) { rm_stdq = (uint32_t) atoi(e); }
++    if (const char * e = getenv("GGML_VK_RM_KQ"))   { rm_kq   = (uint32_t) atoi(e); }
+     const bool is_rdna3_or_4 = device->vendor_id == VK_VENDOR_ID_AMD && (device->architecture == AMD_RDNA3 || device->architecture == AMD_RDNA4);
+     // RDNA3/4 and NVIDIA except pre-Turing: use 4 rows for MUL_MAT_ID MMVQ.
+     auto const &rm_id = [&](uint32_t rows) {
+@@ -6690,6 +6693,12 @@
+         }
+     }
+ 
++    // Atlas: force the workgroup size (1 = large, 0 = subgroup) for tuning
++    static const char * atlas_wg = getenv("GGML_VK_DMMV_WG");
++    if (atlas_wg) {
++        dmmv_wg = atoi(atlas_wg) ? DMMV_WG_SIZE_LARGE : DMMV_WG_SIZE_SUBGROUP;
++    }
++
+     if (b_type == GGML_TYPE_Q8_1) {
+         if (ctx->device->vendor_id == VK_VENDOR_ID_INTEL) {
+             dmmv_wg = DMMV_WG_SIZE_SUBGROUP;
+--- llama.cpp-b13098/src/models/models.h	2026-12-08 18:17:02.000000000 +0500
++++ llama.cpp-b13098/src/models/models.h	2026-12-11 15:20:18.088644200 +0500
+@@ -6,6 +6,7 @@
+ 
+ // note: almost all graphs require at least sqrtf, so include cmath globally
+ #include <cmath>
++#include <cstdlib>
+ #include <map>
+ 
+ class llama_memory_hybrid_idx_context;
+@@ -14,6 +15,11 @@
+ static inline ggml_tensor * build_gdn_l2_norm(ggml_context * ctx, ggml_tensor * x, float eps) {
+     const float n = x->ne[0];
+ 
++    // Atlas: one L2_NORM op instead of RMS_NORM + SCALE (fewer GPU dispatches per token)
++    static const bool atlas_l2 = getenv("ATLAS_GDN_L2_NORM") != nullptr;
++    if (atlas_l2) {
++        return ggml_l2_norm(ctx, x, eps);
++    }
+     return ggml_scale(ctx, ggml_rms_norm(ctx, x, eps/n), 1.0f/sqrtf(n));
+ }
+ 

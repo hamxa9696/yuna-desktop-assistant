@@ -17,6 +17,7 @@ Yuna runs entirely on your own laptop. Nothing below costs money; all downloads 
 - **llama.cpp** release **b13098**, Windows **Vulkan** build, from https://github.com/ggml-org/llama.cpp/releases → unzip into `engine/b13098/vulkan/` (so `engine/b13098/vulkan/llama-server.exe` exists).
 - **Qwen3.5-4B-Instruct, GGUF Q4_K_M** (about 3.0 GB) from ggml-org/Qwen3.5-4B-GGUF on Hugging Face (llama.cpp's official org) → `models/qwen3.5-4b/Qwen3.5-4B-Q4_K_M.gguf`.
 - **tokenizer.json** for Qwen3.5-4B (about 19 MB) from mlx-community/Qwen3.5-4B-MLX-4bit on Hugging Face (the same file the Mac installer uses, sha256 starts 87a7830d) → `models/qwen3.5-4b/tokenizer.json`. With it (and `llguidance` from requirements.txt), Yuna runs llama.cpp's own library inside `atlas/mlxserver.py --engine llamacpp` instead of `llama-server.exe`: same model and answers, every word on the engine's fast path, and full word scores. Without it she uses `llama-server.exe` as before.
+- Optional, tuned for older AMD cards: build llama.cpp yourself with `engine-patches/build_atlas.bat` (instructions inside). When `engine/b13098-atlas/llama.dll` exists, Yuna uses it with 8 rows per weight job and a single L2 norm (measured 119.5 -> 112.5 ms per word on an AMD WX3200).
 - The settings are in `atlas/services.py` (`LLM_CMD`). On a PC without a Vulkan graphics card, use the CPU build and remove `-dev Vulkan1 -ngl 99`.
 
 ## 3. The ears (speech to text)
