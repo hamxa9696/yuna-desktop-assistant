@@ -43,8 +43,9 @@ class ContextParams(C.Structure):
 
 
 class Batch(C.Structure):
-    _fields_ = [("n_tokens", C.c_int32), ("token", C.POINTER(llama_token)), ("embd", C.c_void_p), ("pos", C.c_void_p),
-                ("n_seq_id", C.c_void_p), ("seq_id", C.c_void_p), ("logits", C.c_void_p)]
+    _fields_ = [("n_tokens", C.c_int32), ("token", C.POINTER(llama_token)), ("embd", C.c_void_p),
+                ("pos", C.POINTER(C.c_int32)), ("n_seq_id", C.POINTER(C.c_int32)),
+                ("seq_id", C.POINTER(C.POINTER(C.c_int32))), ("logits", C.POINTER(C.c_int8))]
 
 
 _lib = None
@@ -98,6 +99,12 @@ def lib(vulkan_devices: str | None = "1"):
     L.llama_state_seq_get_data.restype = C.c_size_t
     L.llama_state_seq_set_data.argtypes = [C.c_void_p, C.c_void_p, C.c_size_t, C.c_int32]
     L.llama_state_seq_set_data.restype = C.c_size_t
+    L.llama_batch_init.argtypes = [C.c_int32, C.c_int32, C.c_int32]
+    L.llama_batch_init.restype = Batch
+    L.llama_batch_free.argtypes = [Batch]
+    L.llama_batch_free.restype = None
+    L.llama_memory_seq_rm.argtypes = [C.c_void_p, C.c_int32, C.c_int32, C.c_int32]
+    L.llama_memory_seq_rm.restype = C.c_bool
     L.llama_free.argtypes = [C.c_void_p]
     L.llama_free.restype = None
     L.llama_model_free.argtypes = [C.c_void_p]
@@ -110,7 +117,7 @@ class Model:
     """One model + one context. gpu_layers=99: all on the graphics card; 0: all on the processor."""
 
     def __init__(self, path: str | Path, gpu_layers: int = 99, n_ctx: int = 8192, threads: int = 2,
-                 op_offload: bool = False, flash_attn: bool = True, batch: int = 512):
+                 op_offload: bool = False, flash_attn: bool = True, batch: int = 512, n_seq: int = 1):
         L = self.L = lib()
         mp = L.llama_model_default_params()
         mp.n_gpu_layers = gpu_layers
@@ -120,7 +127,10 @@ class Model:
         cp = L.llama_context_default_params()
         cp.n_ctx, cp.n_batch, cp.n_ubatch = n_ctx, batch, batch
         cp.n_threads = cp.n_threads_batch = threads
-        cp.n_outputs_max = cp.n_outputs_max_per_seq = 1   # only the last word's scores (248k floats), not one row per batch token
+        cp.n_outputs_max = n_seq        # only the last word's scores per answer (248k floats each), not one row per batch token
+        cp.n_outputs_max_per_seq = 1
+        cp.n_seq_max = n_seq            # several answers written side by side, sharing one memory pool (kv_unified)
+        cp.kv_unified = True
         cp.flash_attn_type = 1 if flash_attn else 0
         cp.op_offload = op_offload          # --no-op-offload: keeps CPU writing fast with the Vulkan build
         cp.offload_kqv = gpu_layers > 0
@@ -132,6 +142,7 @@ class Model:
         self.n_vocab = L.llama_vocab_n_tokens(self.vocab)
         self.batch = batch
         self.n_past = 0
+        self.n_seq = n_seq
 
     def tokenize(self, text: str, special: bool = True) -> list[int]:
         b = text.encode("utf-8")
@@ -172,6 +183,59 @@ class Model:
             self.n_past += len(part)
         ptr = self.L.llama_get_logits_ith(self.ctx, -1)
         return np.ctypeslib.as_array(ptr, shape=(self.n_vocab,)).copy()
+
+    def write_many(self, prompts: list[list[int]], max_tokens: int = 200, choose=None) -> list[list[int]]:
+        """Write up to n_seq answers at the same time: one engine pass per word for ALL answers (the card reads the
+        model's weights once per pass, so 4 answers cost far less than 4x one answer). choose(i, logits) -> token
+        (default: top word). Returns the written tokens of each answer (end-of-text not included)."""
+        import numpy as np
+        if not 0 < len(prompts) <= self.n_seq:
+            raise ValueError("between 1 and %d prompts" % self.n_seq)
+        L, n = self.L, len(prompts)
+        choose = choose or (lambda i, lg: int(np.argmax(lg)))
+        self.reset()
+        mem = L.llama_get_memory(self.ctx)
+        b = L.llama_batch_init(max(self.batch, n), 0, 1)
+        try:
+            nxt, pos = [], []
+            for s, toks in enumerate(prompts):            # read each prompt into its own sequence
+                for i in range(0, len(toks), self.batch):
+                    part = toks[i:i + self.batch]
+                    for j, t in enumerate(part):
+                        b.token[j], b.pos[j], b.n_seq_id[j], b.logits[j] = t, i + j, 1, 0
+                        b.seq_id[j][0] = s
+                    b.logits[len(part) - 1] = 1 if i + len(part) == len(toks) else 0
+                    b.n_tokens = len(part)
+                    if L.llama_decode(self.ctx, b) != 0:
+                        raise RuntimeError("llama_decode failed while reading prompt %d" % s)
+                lg = np.ctypeslib.as_array(L.llama_get_logits_ith(self.ctx, len(part) - 1), shape=(self.n_vocab,))
+                nxt.append(choose(s, lg))
+                pos.append(len(toks))
+            out = [[] for _ in prompts]
+            live = list(range(n))
+            import time
+            t_write, steps = time.time(), 0
+            for _ in range(max_tokens):
+                live = [s for s in live if not self.is_end(nxt[s])]
+                if not live:
+                    break
+                for j, s in enumerate(live):               # one word for every unfinished answer, one pass
+                    out[s].append(nxt[s])
+                    b.token[j], b.pos[j], b.n_seq_id[j], b.logits[j] = nxt[s], pos[s], 1, 1
+                    b.seq_id[j][0] = s
+                    pos[s] += 1
+                b.n_tokens = len(live)
+                steps += 1
+                if L.llama_decode(self.ctx, b) != 0:
+                    raise RuntimeError("llama_decode failed")
+                for j, s in enumerate(live):
+                    lg = np.ctypeslib.as_array(L.llama_get_logits_ith(self.ctx, j), shape=(self.n_vocab,))
+                    nxt[s] = choose(s, lg)
+            self.last_stats = {"write_s": time.time() - t_write, "passes": steps, "words": sum(map(len, out))}
+            return out
+        finally:
+            L.llama_batch_free(b)
+            self.reset()
 
     def get_state(self) -> bytes:
         """The model's memory of everything read so far (for saved reading)."""
