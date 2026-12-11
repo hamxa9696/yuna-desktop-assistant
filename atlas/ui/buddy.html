@@ -28,6 +28,9 @@ html.keyed{--glass:rgb(24,22,56)}  /* solid panels in the floating window (nothi
 #buddy .arm{transform-box:fill-box;transform-origin:85% 15%}
 #buddyWrap:hover #buddy .armR{animation:wave .9s ease-in-out 2}
 @keyframes wave{25%{transform:rotate(-28deg)}75%{transform:rotate(14deg)}}
+#buddy .armL{transform-origin:15% 15%}
+#buddyWrap:hover #buddy .armL{animation:waveL .9s ease-in-out 2}  /* both side flaps move, mirrored */
+@keyframes waveL{25%{transform:rotate(28deg)}75%{transform:rotate(-14deg)}}
 #buddy .happy{opacity:0;transition:opacity .2s}
 #buddy .ring{opacity:0;transform-box:fill-box;transform-origin:center}
 #buddy .spark{opacity:0}

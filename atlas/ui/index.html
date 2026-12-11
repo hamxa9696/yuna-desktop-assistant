@@ -49,6 +49,9 @@ body{font-family:"Segoe UI Variable Display","Segoe UI",system-ui,sans-serif;col
 #bot .arm{transform-box:fill-box;transform-origin:85% 15%}
 .stage:hover #bot .armR{animation:wave .9s ease-in-out 2}
 @keyframes wave{25%{transform:rotate(-28deg)}75%{transform:rotate(14deg)}}
+#bot .armL{transform-origin:15% 15%}
+.stage:hover #bot .armL{animation:waveL .9s ease-in-out 2}  /* both side flaps move, mirrored */
+@keyframes waveL{25%{transform:rotate(28deg)}75%{transform:rotate(-14deg)}}
 .listen #bot .body{filter:url(#glowPink)}
 /* moods */
 .listen #bot .orb{fill:#ff6fae;filter:url(#glow)}
