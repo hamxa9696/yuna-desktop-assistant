@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import subprocess
+import importlib.util
 import sys
 import threading
 import time
@@ -22,6 +23,15 @@ LOGS = ROOT / "bench" / "logs"
 LLM_CMD = [str(ROOT / "engine/b13098/vulkan/llama-server.exe"), "-m", str(ROOT / "models/qwen3.5-4b/Qwen3.5-4B-Q4_K_M.gguf"),
            "-dev", "Vulkan1", "-ngl", "99", "--no-op-offload", "-t", "2", "--poll", "0", "-c", "8192", "-np", "1", "-fa", "on",
            "--port", "8792", "--jinja", "--slot-save-path", str(ROOT / "workspace" / "kv")]
+GGUF = ROOT / "models/qwen3.5-4b/Qwen3.5-4B-Q4_K_M.gguf"
+if hostos.IS_WIN and (GGUF.with_name("tokenizer.json")).is_file() and importlib.util.find_spec("llguidance") \
+        and importlib.util.find_spec("numpy"):
+    # 2026-12-11: llama.cpp's own library inside atlas/mlxserver.py instead of llama-server. Same engine and model,
+    # same HTTP interface, but every word goes through the engine's fast writing path (~119 vs ~160 ms per word
+    # when written word by word) and full word scores are available (contrastive writing). Old command = fallback.
+    LLM_CMD = [sys.executable, "-m", "atlas.mlxserver", "--engine", "llamacpp", "--model", str(GGUF),
+               "--tokenizer", str(GGUF.with_name("tokenizer.json")), "-c", "8192", "--port", "8792",
+               "--slot-save-path", str(ROOT / "workspace" / "kv")]
 EARS_CMD = [str(ROOT / "engine/whisper/Release/whisper-server.exe"), "-m", str(ROOT / "models/whisper/ggml-base.en-q5_1.bin"),
             "-t", "4", "--port", "8793", "-l", "en", "-nt", "-ac", "768"]
 # -l en: no language-guessing pass; -nt: no timestamps; -ac 768: listen window ~15 s; base.en (2026-12-10): 5 s -> 1.3 s, same accuracy on commands

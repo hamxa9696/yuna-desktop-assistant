@@ -407,5 +407,18 @@ class MacWiringTests(unittest.TestCase):
             importlib.reload(services)
 
 
+class ClosedObjectTests(unittest.TestCase):
+    def test_objects_closed_unless_schema_says(self):
+        from atlas.mlxserver import closed_objects
+        s = {"type": "object", "properties": {"a": {"type": "object", "properties": {"b": {"type": "string"}}}},
+             "anyOf": [{"properties": {"c": {}}}]}
+        c = closed_objects(s)
+        self.assertFalse(c["additionalProperties"])
+        self.assertFalse(c["properties"]["a"]["additionalProperties"])
+        self.assertFalse(c["anyOf"][0]["additionalProperties"])
+        self.assertTrue(closed_objects({"properties": {}, "additionalProperties": True})["additionalProperties"])
+        self.assertNotIn("additionalProperties", s)   # the caller's schema is not changed
+
+
 if __name__ == "__main__":
     unittest.main()

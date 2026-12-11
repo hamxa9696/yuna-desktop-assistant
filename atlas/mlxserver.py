@@ -1,5 +1,8 @@
-"""Yuna's brain on Apple Silicon: Qwen3.5-4B on MLX (Apple's own engine) behind the same small HTTP interface Yuna
-already uses with llama.cpp, so the rest of Yuna does not change.
+"""Yuna's brain server: Qwen3.5-4B behind the small llama-server-style HTTP interface the rest of Yuna uses.
+  Mac (Apple Silicon): MLX, Apple's own engine (--engine mlx, the default).
+  Windows: llama.cpp's own library called directly (--engine llamacpp, atlas/llamalib.py). Since 2026-12-11 this
+  replaces llama-server: every word goes through the engine's fast writing path (~119 ms vs ~160 ms per word on the
+  AMD card when written word by word through llama-server) and the full word scores are available.
 
 Why (2026-12-11): the owner ran the same Qwen jobs on an 8 GB M1 with llama.cpp and with MLX; MLX was ~2x faster.
 
@@ -53,6 +56,8 @@ class Engine:
     vocab_size = 0
     eos: set = set()
     model_id = "engine"
+    n_slots = 8                 # memories the engine can hold at once
+    state_ext = ".safetensors"  # file ending of saved readings
 
     def encode(self, text: str) -> list[int]: raise NotImplementedError
     def decode(self, tokens: list[int]) -> str: raise NotImplementedError
@@ -76,9 +81,20 @@ class Engine:
         if t <= 0:
             return int(np.argmax(x))
         rng = sampling.setdefault("_rng", np.random.default_rng(sampling.get("seed")))
-        p = np.exp((x - np.max(x)) / t)
+        k = int(sampling.get("top_k", 0) or 0)
+        idx = np.argpartition(x, -k)[-k:] if 0 < k < x.size else np.flatnonzero(np.isfinite(x))
+        z = x[idx] / t
+        p = np.exp(z - np.max(z))
         p /= p.sum()
-        return int(rng.choice(x.size, p=p))
+        order = np.argsort(-p)
+        top_p = float(sampling.get("top_p", 1) or 1)
+        if top_p < 1:  # smallest set of words whose chances add up to top_p
+            order = order[:int(np.searchsorted(np.cumsum(p[order]), top_p)) + 1]
+        min_p = float(sampling.get("min_p", 0) or 0)
+        if min_p > 0:
+            order = order[p[order] >= min_p * p[order[0]]]
+        q = p[order] / p[order].sum()
+        return int(idx[order[int(rng.choice(len(order), p=q))]])
 
     def stream(self, cache, feed: list[int], sampling: dict, max_tokens: int):
         """Plain writing: yield tokens; every yielded token has already been fed (keeps the cache invariant)."""
@@ -179,9 +195,98 @@ class MLXEngine(Engine):
         self.mx.clear_cache()
 
 
+def qwen_chat(messages: list, kwargs: dict) -> str:
+    """Qwen3.5's chat format (matches llama-server's /apply-template with the model's own template, 2026-12-11).
+    Thinking is on unless enable_thinking is false; past answers keep only their final text."""
+    out = []
+    for m in messages:
+        c = m.get("content") or ""
+        if isinstance(c, list):
+            c = "".join(p.get("text", "") for p in c if isinstance(p, dict))
+        if m.get("role") == "assistant" and "</think>" in c:
+            c = c.split("</think>", 1)[1].lstrip("\n")
+        out.append("<|im_start|>%s\n%s<|im_end|>\n" % (m.get("role", "user"), c))
+    think = kwargs.get("enable_thinking", True)
+    return "".join(out) + "<|im_start|>assistant\n" + ("<think>\n" if think else "<think>\n\n</think>\n\n")
+
+
+class _Memory:
+    """Handle for the one memory a llama.cpp context holds."""
+
+
+class LlamaCppEngine(Engine):
+    """Windows: llama.cpp's library in this process (atlas/llamalib.py), the brain fully on the AMD card."""
+    n_slots = 1
+    state_ext = ".state"
+
+    def __init__(self, model_path: str, tokenizer_json: str | None = None, n_ctx: int = 8192, threads: int = 2):
+        from atlas.llamalib import Model
+        self.m = Model(model_path, gpu_layers=99, n_ctx=n_ctx, threads=threads)
+        self.model_id = Path(model_path).name
+        self.vocab_size = self.m.n_vocab
+        self.eos = {t for t in range(self.vocab_size) if self.m.is_end(t)}
+        self._tok_json = Path(tokenizer_json) if tokenizer_json else Path(model_path).with_name("tokenizer.json")
+        self.current = None
+        self.forward(self.new_cache(), self.encode("Hello"))   # warm-up: prepares the graphics card's programs
+        self.current = None
+
+    def encode(self, text):
+        return self.m.tokenize(text, special=True)
+
+    def decode(self, tokens):
+        return self.m.detokenize(list(tokens))
+
+    def chat_prompt(self, messages, kwargs):
+        return qwen_chat(messages, kwargs)
+
+    def tokenizer_json(self):
+        return self._tok_json.read_text(encoding="utf-8")
+
+    def new_cache(self):
+        self.m.reset()
+        self.current = _Memory()
+        return self.current
+
+    def forward(self, cache, tokens, want_logits=True):
+        if cache is not self.current:
+            raise RuntimeError("this memory is no longer loaded")
+        return self.m.eval(list(tokens))
+
+    def save(self, path, cache, meta):
+        if cache is not self.current:
+            raise RuntimeError("this memory is no longer loaded")
+        head = json.dumps(meta).encode("utf-8")
+        with open(path, "wb") as f:
+            f.write(b"YUNA1" + len(head).to_bytes(4, "little") + head + self.m.get_state())
+
+    def load(self, path):
+        data = Path(path).read_bytes()
+        if data[:5] != b"YUNA1":
+            raise BadRequest("not a saved reading")
+        n = int.from_bytes(data[5:9], "little")
+        meta = json.loads(data[9:9 + n].decode("utf-8"))
+        if meta.get("model") == self.model_id:
+            self.m.set_state(data[9 + n:])
+        self.current = _Memory()
+        return self.current, meta
+
+
 # ---------------------------------------------------------------------------------------------------------------
 # Grammar (llguidance, Microsoft's open-source token-mask library; the same idea as llama.cpp's grammars)
 # ---------------------------------------------------------------------------------------------------------------
+def closed_objects(schema):
+    """Objects get no extra fields unless the schema says so (llama-server's behaviour; seen 2026-12-11: without this
+    a lead form came back with an unasked "status" field)."""
+    if isinstance(schema, list):
+        return [closed_objects(x) for x in schema]
+    if not isinstance(schema, dict):
+        return schema
+    out = {k: closed_objects(v) for k, v in schema.items()}
+    if "properties" in out and "additionalProperties" not in out:
+        out["additionalProperties"] = False
+    return out
+
+
 class Grammars:
     def __init__(self, engine: Engine):
         self.engine = engine
@@ -194,7 +299,7 @@ class Grammars:
                                                eos_token=sorted(self.engine.eos))
         if schema is not None:
             # compact JSON: no optional spaces, so every key, quote and comma is forced and written in one pass
-            text = llguidance.LLMatcher.grammar_from_json_schema(schema, defaults={"whitespace_flexible": False})
+            text = llguidance.LLMatcher.grammar_from_json_schema(closed_objects(schema), defaults={"whitespace_flexible": False})
         else:
             text = llguidance.grammar_from("gbnf", gbnf)
         m = llguidance.LLMatcher(self._tok, text, log_level=0)
@@ -256,10 +361,10 @@ class Slot:
 
 
 class Brain:
-    def __init__(self, engine: Engine, slot_dir: Path | None = None, n_slots: int = 8):
+    def __init__(self, engine: Engine, slot_dir: Path | None = None, n_slots: int | None = None):
         self.engine = engine
         self.slot_dir = Path(slot_dir) if slot_dir else None
-        self.slots = [Slot() for _ in range(n_slots)]
+        self.slots = [Slot() for _ in range(n_slots or engine.n_slots)]
         self.lock = threading.Lock()   # one job at a time on the model
         self.grammars = Grammars(engine)
 
@@ -390,7 +495,7 @@ class Brain:
             raise BadRequest("this server was started without --slot-save-path")
         if not filename or filename != os.path.basename(filename) or filename.startswith(".") or not re.fullmatch(r"[\w.\-]+", filename):
             raise BadRequest("invalid filename")
-        return self.slot_dir / (filename + ".safetensors")
+        return self.slot_dir / (filename + self.engine.state_ext)
 
     def save(self, id_slot, filename: str) -> dict:
         path = self._file(filename)
@@ -400,7 +505,7 @@ class Brain:
                 raise BadRequest("slot %s is empty" % id_slot)
             t0 = time.perf_counter()
             self.slot_dir.mkdir(parents=True, exist_ok=True)
-            tmp = path.with_name(path.stem + ".tmp.safetensors")
+            tmp = path.with_name(path.stem + ".tmp" + self.engine.state_ext)
             self.engine.save(tmp, slot.cache, {"tokens": json.dumps(slot.tokens), "model": self.engine.model_id})
             os.replace(tmp, path)
             return {"id_slot": int(id_slot), "filename": filename, "n_saved": len(slot.tokens),
@@ -415,6 +520,7 @@ class Brain:
             t0 = time.perf_counter()
             cache, meta = self.engine.load(path)
             if meta.get("model") != self.engine.model_id:
+                slot.cache, slot.tokens = None, []
                 raise BadRequest("saved reading belongs to another model")
             slot.cache, slot.tokens = cache, json.loads(meta["tokens"])
             return {"id_slot": int(id_slot), "filename": filename, "n_restored": len(slot.tokens),
@@ -505,7 +611,7 @@ def make_handler(brain: Brain):
             elif path in ("/v1/models", "/models"):
                 self._send(200, {"object": "list", "data": [{"id": engine.model_id, "object": "model", "owned_by": "local"}]})
             elif path == "/props":
-                self._send(200, {"model_path": engine.model_id, "total_slots": len(brain.slots), "engine": "mlx"})
+                self._send(200, {"model_path": engine.model_id, "total_slots": len(brain.slots), "engine": "mlx" if isinstance(engine, MLXEngine) else "llamacpp" if isinstance(engine, LlamaCppEngine) else "test"})
             else:
                 self._error(404, "not found")
 
@@ -636,10 +742,13 @@ def main(argv=None) -> int:
     ap.add_argument("--host", default="127.0.0.1")
     ap.add_argument("--port", type=int, default=8792)
     ap.add_argument("--slot-save-path", default=None)
+    ap.add_argument("--engine", choices=["mlx", "llamacpp"], default="mlx")
+    ap.add_argument("--tokenizer", default=None, help="tokenizer.json for grammar answers (llamacpp engine)")
+    ap.add_argument("--ctx-size", "-c", type=int, default=8192)
     a = ap.parse_args(argv)
     t0 = time.time()
     print("loading %s ..." % a.model, flush=True)
-    engine = MLXEngine(a.model)
+    engine = MLXEngine(a.model) if a.engine == "mlx" else LlamaCppEngine(a.model, a.tokenizer, a.ctx_size)
     print("model ready in %.1f s (vocab %d)" % (time.time() - t0, engine.vocab_size), flush=True)
     httpd = serve(Brain(engine, Path(a.slot_save_path) if a.slot_save_path else None), a.host, a.port)
     print("listening on http://%s:%d" % (a.host, a.port), flush=True)

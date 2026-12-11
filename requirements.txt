@@ -11,3 +11,4 @@ playwright==1.65.3      # drives the installed Edge/Chrome (deep web search, mes
 pythonnet==3.1.0; sys_platform == "win32"     # Windows buddy window tricks
 pywinauto==0.6.9; sys_platform == "win32"     # types into Windows desktop apps
 faster-whisper>=1.1,<2; sys_platform == "darwin"  # the ears on a Mac (same whisper base.en model, in-process)
+llguidance==1.9.1; sys_platform == "win32"   # grammar answers (forms, JSON) for the in-process llama.cpp brain
