@@ -4,7 +4,7 @@ Yuna is a cute floating assistant that lives in the corner of your screen, on **
 does everyday computer work: opening apps and websites, writing, researching the web, playing music, checking the
 weather and drafting messages. **Everything runs on your own laptop** — no cloud AI, no subscription.
 
-Built on **Qwen** (Qwen3.5-4B, Apache 2.0) with llama.cpp, whisper (whisper.cpp / faster-whisper) and Kokoro. Developed and measured on a 2019
+Built on **Qwen** (Qwen3.5-4B, Apache 2.0) with llama.cpp (Windows) or MLX (Apple Silicon Macs), whisper (whisper.cpp / faster-whisper) and Kokoro. Developed and measured on a 2019
 business laptop (Intel i7-8565U, 16 GB RAM, small AMD WX3200 graphics card).
 
 > The research behind this app — what we tried, the measurements, and what failed — is published separately in the
@@ -32,7 +32,7 @@ business laptop (Intel i7-8565U, 16 GB RAM, small AMD WX3200 graphics card).
 | First spoken words of a written answer | 7.9 s → **5.2 s** after optimisation |
 | Planning a multi-step request | 3–6 s (saved reading of the planner's instructions) |
 | Deep web search with cited report | ~2.5 min (5 pages + 2 encyclopedia sources) |
-| Automated tests | all passing (including 15 for the Mac version) |
+| Automated tests | all passing (including 38 for the Mac version and its MLX brain) |
 
 ## Quick start
 
@@ -45,7 +45,8 @@ curl -fsSL https://raw.githubusercontent.com/hamxa9696/yuna-desktop-assistant/ma
 
 It downloads everything (about 4 GB, all free and official, every file checked) into `~/Yuna` and puts a **Yuna**
 icon on your Desktop. Details, permissions and what works on a Mac: [Install-on-Mac/README.md](Install-on-Mac/README.md).
-The Mac version has been tested with simulated Mac commands, not yet on a real Mac.
+On Apple Silicon with macOS 14+, the brain runs on **MLX**, Apple's own engine (about 2x faster than llama.cpp on an
+8 GB M1). The Mac version has been tested with simulated Mac commands, not yet on a real Mac.
 
 **Windows:** see **[SETUP.md](SETUP.md)** (free official downloads for the engines and models), then double-click
 `Atlas.bat`.
@@ -55,7 +56,7 @@ Model files are **not** included in this repository; the installers download the
 ## Layout
 - `atlas/` — the assistant (the internal package keeps the project's working name "Atlas")
   - `ui/` — corner buddy (`buddy.html`, `buddy.py`), full window (`index.html`), local server (`server.py`), icon
-  - `hostos.py` (Windows/Mac differences), `macos.py` (Mac app control)
+  - `hostos.py` (Windows/Mac differences), `macos.py` (Mac app control), `mlxserver.py` (the Mac brain on MLX)
   - `assistant.py` (routing + tools), `agent.py` (planner), `services.py` (engines, voice), `deepsearch.py`,
     `weather.py`, `messaging.py`, `browser.py`, `apps.py`, plus the research runtime (crystals, form recipes, ladder)
 - `tests/` — unit tests (`python -m unittest discover -s tests`)
@@ -66,7 +67,7 @@ Chats, recordings and settings stay in `workspace/` on your laptop. Sending a me
 Shell commands ask permission first. CAPTCHAs and bot checks are never bypassed.
 
 ## Credits
-Built on Qwen (Alibaba Cloud, Apache 2.0). Thanks to llama.cpp and whisper.cpp (ggml-org), faster-whisper (SYSTRAN), uv (Astral), Kokoro-82M / kokoro-onnx,
+Built on Qwen (Alibaba Cloud, Apache 2.0). Thanks to llama.cpp and whisper.cpp (ggml-org), MLX and mlx-lm (Apple), llguidance (Microsoft), faster-whisper (SYSTRAN), uv (Astral), Kokoro-82M / kokoro-onnx,
 Piper, Playwright, pywebview, pywinauto, Open-Meteo, Wikipedia and OpenAlex.
 
 Copyright © 2026 the owner. All rights reserved (no open-source license has been chosen yet).

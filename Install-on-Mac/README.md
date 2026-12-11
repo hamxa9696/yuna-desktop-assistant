@@ -1,7 +1,8 @@
 # Install Yuna on a Mac
 
-For a Mac with Apple Silicon (M1, M2, M3, M4) and **8 GB of memory or more**, on macOS 13 (Ventura) or newer.
-Intel Macs work too, but slower.
+For a Mac with Apple Silicon (M1, M2, M3, M4) and **8 GB of memory or more**. On macOS 14 (Sonoma) or newer, Yuna's
+brain runs on **MLX**, Apple's own engine for its chips: about **2x faster** than llama.cpp on an 8 GB M1. macOS 13
+and Intel Macs work too, with llama.cpp (slower).
 
 ## Option 1: double-click (no typing)
 
@@ -35,8 +36,8 @@ password is asked for.
 |---|---|---|---|
 | 1 | Yuna's files | 1 MB | this repository |
 | 2 | A private Python 3.12 for Yuna and its packages | ~400 MB | uv (Astral) and PyPI |
-| 3 | The brain engine (llama.cpp, uses the Apple GPU) | 17 MB | ggml-org/llama.cpp GitHub releases |
-| 4 | The brain: Qwen3.5-4B (Q4_K_M) | 3.0 GB | ggml-org on Hugging Face |
+| 3 | The brain engine: MLX + mlx-lm (Apple). macOS 13 or Intel: llama.cpp | ~150 MB / 17 MB | PyPI / ggml-org GitHub releases |
+| 4 | The brain: Qwen3.5-4B, 4-bit MLX (macOS 13 or Intel: Q4_K_M GGUF) | 3.0 GB | mlx-community / ggml-org on Hugging Face |
 | 4 | The voice: Kokoro-82M | 350 MB | kokoro-onnx GitHub releases |
 | 4 | The ears: whisper base.en | 150 MB | Systran on Hugging Face |
 | 5 | A browser, only if you have no Chrome/Edge/Brave | 150 MB | Playwright |

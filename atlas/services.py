@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import subprocess
+import sys
 import threading
 import time
 import urllib.request
@@ -24,10 +25,17 @@ LLM_CMD = [str(ROOT / "engine/b13098/vulkan/llama-server.exe"), "-m", str(ROOT /
 EARS_CMD = [str(ROOT / "engine/whisper/Release/whisper-server.exe"), "-m", str(ROOT / "models/whisper/ggml-base.en-q5_1.bin"),
             "-t", "4", "--port", "8793", "-l", "en", "-nt", "-ac", "768"]
 # -l en: no language-guessing pass; -nt: no timestamps; -ac 768: listen window ~15 s; base.en (2026-12-10): 5 s -> 1.3 s, same accuracy on commands
-if hostos.IS_MAC:  # Apple Silicon (2026-12-10): llama.cpp's official macOS build uses the Apple GPU (Metal) by itself
-    LLM_CMD = [str(ROOT / "engine/mac/llama/llama-server"), "-m", str(ROOT / "models/qwen3.5-4b/Qwen3.5-4B-Q4_K_M.gguf"),
-               "-ngl", "99", "-t", "4", "-c", "8192", "-np", "1", "-fa", "on",
-               "--port", "8792", "--jinja", "--slot-save-path", str(ROOT / "workspace" / "kv")]
+MLX_MODEL = ROOT / "models" / "qwen3.5-4b-mlx"
+if hostos.IS_MAC:
+    if (MLX_MODEL / "model.safetensors").is_file():
+        # Apple Silicon (2026-12-11): MLX, Apple's own engine (owner measured ~2x llama.cpp on an 8 GB M1).
+        # atlas/mlxserver.py speaks the same small HTTP interface as llama-server, so nothing else changes.
+        LLM_CMD = [sys.executable, "-m", "atlas.mlxserver", "--model", str(MLX_MODEL), "--port", "8792",
+                   "--slot-save-path", str(ROOT / "workspace" / "kv")]
+    else:  # Intel Macs (MLX needs Apple Silicon) and older installs: llama.cpp's macOS build (Metal on Apple Silicon)
+        LLM_CMD = [str(ROOT / "engine/mac/llama/llama-server"), "-m", str(ROOT / "models/qwen3.5-4b/Qwen3.5-4B-Q4_K_M.gguf"),
+                   "-ngl", "99", "-t", "4", "-c", "8192", "-np", "1", "-fa", "on",
+                   "--port", "8792", "--jinja", "--slot-save-path", str(ROOT / "workspace" / "kv")]
     EARS_CMD = []  # Mac ears run inside Yuna (faster-whisper, see _mac_ears); no separate server
 
 _procs: list[subprocess.Popen] = []
@@ -48,7 +56,7 @@ def start(cmd: list[str], health: str, log_name: str, wait: float = 90) -> bool:
     LOGS.mkdir(parents=True, exist_ok=True)
     (ROOT / "workspace" / "kv").mkdir(parents=True, exist_ok=True)
     log = open(LOGS / log_name, "w")
-    _procs.append(subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT, creationflags=NO_WINDOW))
+    _procs.append(subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT, creationflags=NO_WINDOW, cwd=str(ROOT)))
     end = time.time() + wait
     while time.time() < end:
         if _up(health):

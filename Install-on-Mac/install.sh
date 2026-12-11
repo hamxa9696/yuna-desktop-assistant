@@ -1,8 +1,9 @@
 #!/bin/bash
 # Yuna installer for macOS (Apple Silicon M1/M2/M3/M4, or Intel). Free, official downloads only:
 #   uv (Astral, GitHub releases) -> a private Python 3.12 for Yuna (nothing system-wide, no admin password)
-#   llama.cpp b13098 (ggml-org, GitHub releases) -> the brain engine, uses the Apple GPU (Metal)
-#   Qwen3.5-4B Q4_K_M (ggml-org on Hugging Face, Apache 2.0) -> the brain, 3.0 GB
+#   Apple Silicon: MLX + mlx-lm (Apple's own engine, PyPI) with Qwen3.5-4B 4-bit MLX (mlx-community on Hugging Face,
+#                  Apache 2.0) -> the brain, 3.0 GB. MLX was ~2x faster than llama.cpp on the owner's 8 GB M1.
+#   Intel Macs:    llama.cpp b13098 (ggml-org, GitHub releases) with Qwen3.5-4B Q4_K_M GGUF (ggml-org), 3.0 GB
 #   Kokoro-82M (kokoro-onnx GitHub releases) -> the voice; whisper base.en (Systran on Hugging Face) -> the ears
 # Everything goes into ~/Yuna. Run it again any time: finished downloads are checked and skipped.
 set -euo pipefail
@@ -13,6 +14,14 @@ UV_VERSION="0.13.13"
 LLAMA_TAG="b13098"
 MODEL_URL="https://huggingface.co/ggml-org/Qwen3.5-4B-GGUF/resolve/main/Qwen3.5-4B-Q4_K_M.gguf"
 MODEL_SHA="217002fa8008ef4fc6d548353a3aebef055a96e6ff8e0e2c0953ef8254a89c14"
+MLX_URL="https://huggingface.co/mlx-community/Qwen3.5-4B-MLX-4bit/resolve/32f3e8ecf65426fc3306969496342d504bfa13f3"
+MLX_FILES="model.safetensors:5fb9acd0246866381cf8c5c354c6db1019f6498eec4ccb4f5edcc71ffeacb2db
+tokenizer.json:87a7830d63fcf43bf241c3c5242e96e62dd3fdc29224ca26fed8ea333db72de4
+config.json:f3efc81b2ea8d96a45301037d3ccccbcccdef44a961845c87f286aaddbc6eaaa
+tokenizer_config.json:e98f1901ac6f0adff67b1d540bfa0c36ac1a0cf59eb72ed78146ef89aafa1182
+chat_template.jinja:a4aee8afcf2e0711942cf848899be66016f8d14a889ff9ede07bca099c28f715
+vocab.json:ce99b4cb2983d118806ce0a8b777a35b093e2000a503ebde25853284c9dfa003
+model.safetensors.index.json:52e534c41f7b97708329c85f762e5882bf48bd5955a422c6ae74eba321e6048a"
 KOKORO_URL="https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0"
 KOKORO_SHA="beb0d1848dee9a49da392cc3df26958d46cfa35d321edf434f52949153f0df3a"
 VOICES_SHA="bca610b8308e8d99f32e6fe4197e7ec01679264efed0cac9140fe9c29f1fbf7d"
@@ -39,8 +48,12 @@ bold "Installing Yuna, your private desktop assistant (built on Qwen)"
 [ "$(uname -s)" = "Darwin" ] || die "this installer is for macOS."
 ARCH="$(uname -m)"
 case "$ARCH" in
-  arm64) LLAMA_ASSET="llama-$LLAMA_TAG-bin-macos-arm64.tar.gz"; UV_ASSET="uv-aarch64-apple-darwin" ;;
-  x86_64) LLAMA_ASSET="llama-$LLAMA_TAG-bin-macos-x64.tar.gz"; UV_ASSET="uv-x86_64-apple-darwin"
+  arm64) UV_ASSET="uv-aarch64-apple-darwin"
+         if [ "$(sw_vers -productVersion | cut -d. -f1)" -ge 14 ]; then ENGINE="mlx"
+         else ENGINE="llama"; LLAMA_ASSET="llama-$LLAMA_TAG-bin-macos-arm64.tar.gz"
+              say "Note: macOS 13 found. Yuna uses llama.cpp here; update to macOS 14+ and re-run for the faster MLX engine."
+         fi ;;
+  x86_64) ENGINE="llama"; LLAMA_ASSET="llama-$LLAMA_TAG-bin-macos-x64.tar.gz"; UV_ASSET="uv-x86_64-apple-darwin"
           say "Note: this is an Intel Mac. Yuna will work, but answers will be slower than on Apple Silicon." ;;
   *) die "unknown processor type $ARCH" ;;
 esac
@@ -82,9 +95,18 @@ export UV_PYTHON_INSTALL_DIR="$DEST/.tools/python" UV_CACHE_DIR="$DEST/.tools/ca
 [ -x .venv/bin/python ] || .tools/uv venv --python 3.12 .venv
 say "installing Yuna's Python packages (a few minutes the first time)"
 .tools/uv pip install --python .venv/bin/python -r requirements.txt
+if [ "$ENGINE" = "mlx" ]; then
+  say "installing the MLX engine (Apple's own, from PyPI)"
+  .tools/uv pip install --python .venv/bin/python "mlx-lm==0.32.2" "llguidance==1.9.1"
+fi
 
 # ---- 4. the brain engine ------------------------------------------------------------------------------------
-bold "3/6  Brain engine: llama.cpp $LLAMA_TAG (Apple GPU)"
+if [ "$ENGINE" = "mlx" ]; then
+  bold "3/6  Brain engine: MLX (Apple's own engine for Apple Silicon)"
+  .venv/bin/python -c "import mlx.core as mx, mlx_lm, llguidance; mx.array([1]).item()" >/dev/null 2>&1 \
+    || die "the MLX engine did not load (macOS 14 or newer on Apple Silicon is needed)."
+else
+bold "3/6  Brain engine: llama.cpp $LLAMA_TAG"
 if [ ! -x engine/mac/llama/llama-server ]; then
   fetch "https://github.com/ggml-org/llama.cpp/releases/download/$LLAMA_TAG/$LLAMA_ASSET" "engine/mac/$LLAMA_ASSET"
   rm -rf engine/mac/llama "engine/mac/llama-$LLAMA_TAG"
@@ -94,11 +116,18 @@ if [ ! -x engine/mac/llama/llama-server ]; then
   xattr -dr com.apple.quarantine engine/mac/llama 2>/dev/null || true
 fi
 engine/mac/llama/llama-server --version >/dev/null 2>&1 || die "the brain engine does not start on this Mac (macOS 13 or newer is needed)."
+fi
 say "engine OK"
 
 # ---- 5. the models ------------------------------------------------------------------------------------------
 bold "4/6  Models (about 3.5 GB; the brain alone is 3.0 GB)"
-fetch "$MODEL_URL" "models/qwen3.5-4b/Qwen3.5-4B-Q4_K_M.gguf" "$MODEL_SHA"
+if [ "$ENGINE" = "mlx" ]; then
+  while IFS=: read -r f sum; do
+    fetch "$MLX_URL/$f" "models/qwen3.5-4b-mlx/$f" "$sum"
+  done <<< "$MLX_FILES"
+else
+  fetch "$MODEL_URL" "models/qwen3.5-4b/Qwen3.5-4B-Q4_K_M.gguf" "$MODEL_SHA"
+fi
 fetch "$KOKORO_URL/kokoro-v1.0.onnx" "models/kokoro/kokoro-v1.0.onnx" "$KOKORO_SHA"
 fetch "$KOKORO_URL/voices-v1.0.bin" "models/kokoro/voices-v1.0.bin" "$VOICES_SHA"
 if [ ! -f models/whisper/faster-whisper-base.en/model.bin ]; then

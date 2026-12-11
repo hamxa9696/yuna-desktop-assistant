@@ -206,6 +206,21 @@ class InstallerTests(unittest.TestCase):
             self.assertIn(must, s)
         self.assertNotIn("sudo", s)
 
+    @unittest.skipUnless((ROOT / "Install-on-Mac").exists(), "installer folder not in this copy")
+    def test_installer_uses_mlx_on_apple_silicon(self):
+        import re
+        s = (self.INST / "install.sh").read_text(encoding="utf-8")
+        # the MLX model comes from one fixed Hugging Face commit, every file checksummed
+        self.assertRegex(s, r"huggingface\.co/mlx-community/Qwen3\.5-4B-MLX-4bit/resolve/[0-9a-f]{40}\"")
+        files = re.search(r'MLX_FILES="([^"]+)"', s).group(1).split()
+        self.assertIn("model.safetensors:5fb9acd0246866381cf8c5c354c6db1019f6498eec4ccb4f5edcc71ffeacb2db", files)
+        for line in files:
+            name, sha = line.split(":")
+            self.assertRegex(sha, r"^[0-9a-f]{64}$", name)
+        self.assertIn('"mlx-lm==0.32.2" "llguidance==1.9.1"', s)
+        self.assertIn('ENGINE="mlx"', s)
+        self.assertIn("-ge 14", s)   # MLX needs macOS 14+; older macOS keeps llama.cpp
+
 
 if __name__ == "__main__":
     unittest.main()
