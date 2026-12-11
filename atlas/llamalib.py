@@ -13,7 +13,11 @@ import os
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-ENGINE = ROOT / "engine" / "b13098" / "vulkan"
+TUNED = ROOT / "engine" / "b13098-atlas"   # llama.cpp b13098 built here with tuning switches (engine/src/build_atlas.bat)
+ENGINE = Path(os.environ.get("ATLAS_ENGINE_DIR") or (TUNED if (TUNED / "llama.dll").is_file() else ROOT / "engine" / "b13098" / "vulkan"))
+# Measured on the AMD WX3200 (2026-12-11): 8 rows per mul_mat_vec job for every quant type and one L2_NORM op instead
+# of RMS_NORM + SCALE: 119.5 -> 112.5 ms per word, same words. Only the tuned build reads these switches.
+TUNING = {"GGML_VK_RM_KQ": "8", "GGML_VK_RM_STDQ": "8", "ATLAS_GDN_L2_NORM": "1"}
 
 llama_token = C.c_int32
 
@@ -59,6 +63,9 @@ def lib(vulkan_devices: str | None = "1"):
         return _lib
     if vulkan_devices is not None:
         os.environ.setdefault("GGML_VK_VISIBLE_DEVICES", vulkan_devices)
+    if ENGINE == TUNED:
+        for k, v in TUNING.items():
+            os.environ.setdefault(k, v)
     os.add_dll_directory(str(ENGINE))
     ggml = C.CDLL(str(ENGINE / "ggml.dll"))
     L = C.CDLL(str(ENGINE / "llama.dll"))
