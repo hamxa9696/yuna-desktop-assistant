@@ -339,11 +339,11 @@ def fast_steps(kind: str, a: dict, text: str) -> list[dict] | None:
     return None
 
 
-def _stream(emit, msgs, max_tokens, temp) -> str:
+def _stream(emit, msgs, max_tokens, temp, style=None) -> str:
     if not services.start_brain():
         raise RuntimeError("the writing engine did not start")
     full = []
-    for piece in services.stream_chat(msgs, max_tokens, temp):
+    for piece in services.stream_chat(msgs, max_tokens, temp, style=style):
         full.append(piece)
         emit({"type": "token", "text": piece})
     return "".join(full).strip()
@@ -429,14 +429,22 @@ def run_step(step: dict, ctx: dict) -> str:
         emit({"type": "status", "mood": "think", "text": "Rewriting..." if do == "edit" else "Writing..."})
         user = ("The owner asks you to write this: %s\nWrite it as the owner, ready to use. Reply with only the text." % arg) if do == "write" else ("Here is a text:\n\n%s\n\nChange it like this: %s\nReply with only the new text."
                                          % (ctx["last"][:6000], arg))
-        out = _stream(emit, [{"role": "system", "content": SYSTEM}, {"role": "user", "content": user}], 2200, 0.7)
+        from atlas import style
+        look = {"logit_bias": style.word_penalties()}            # fewer stock words ("thrilled", "journey"...)
+        if do == "write" and style.wants_contrast(arg):
+            look["contrastive"] = {"beta": 0.5, "alpha": 0.1}    # posts/stories: more specific wording
+        out = _stream(emit, [{"role": "system", "content": SYSTEM}, {"role": "user", "content": user}], 2200, 0.7, look)
         ctx["last"] = out
         extra = {}
+        names = style.new_names(out, arg) if do == "write" else []
+        if names:
+            extra["check"] = "Check these names - you didn't give them to me: " + ", ".join(names[:5]) + "."
         if to == "notepad":
             extra["saved"] = put_in_notepad(out, short_title(out))
         emit({"type": "done", "kind": "writing", "text": out, "words": len(out.split()), **extra,
-              "say": "All done! %d words%s. Have a look." % (len(out.split()), ", and it's open in Notepad" if extra else "")})
-        return "wrote %d words%s" % (len(out.split()), " (in Notepad)" if extra else "")
+              "say": "All done! %d words%s. Have a look." % (len(out.split()), ", and it's open in Notepad" if extra.get("saved") else "")
+              + (" " + extra["check"] if extra.get("check") else "")})
+        return "wrote %d words%s" % (len(out.split()), " (in Notepad)" if extra.get("saved") else "")
     if do == "research":
         emit({"type": "ack", "text": "Okay, let me look into that."})
         emit({"type": "status", "mood": "busy", "text": "Looking for sources on %s..." % arg})

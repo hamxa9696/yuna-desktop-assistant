@@ -32,6 +32,9 @@ if hostos.IS_WIN and (GGUF.with_name("tokenizer.json")).is_file() and importlib.
     LLM_CMD = [sys.executable, "-m", "atlas.mlxserver", "--engine", "llamacpp", "--model", str(GGUF),
                "--tokenizer", str(GGUF.with_name("tokenizer.json")), "-c", "8192", "--port", "8792",
                "--slot-save-path", str(ROOT / "workspace" / "kv")]
+    SMALL = ROOT / "models/qwen3.5-0.8b/Qwen3.5-0.8B-Q8_0.gguf"
+    if SMALL.is_file():  # contrastive writing for posts (loaded on first use, on the processor)
+        LLM_CMD += ["--small", str(SMALL)]
 EARS_CMD = [str(ROOT / "engine/whisper/Release/whisper-server.exe"), "-m", str(ROOT / "models/whisper/ggml-base.en-q5_1.bin"),
             "-t", "4", "--port", "8793", "-l", "en", "-nt", "-ac", "768"]
 # -l en: no language-guessing pass; -nt: no timestamps; -ac 768: listen window ~15 s; base.en (2026-12-10): 5 s -> 1.3 s, same accuracy on commands
@@ -152,8 +155,12 @@ def _saved_reading_prompt(messages: list[dict], think: bool) -> str | None:
     return full
 
 
-def stream_chat(messages: list[dict], max_tokens: int = 1500, temperature: float = 0.7, think: bool = False):
-    """Yield text pieces as the model writes them (Qwen3.5-4B, thinking off by default)."""
+def stream_chat(messages: list[dict], max_tokens: int = 1500, temperature: float = 0.7, think: bool = False,
+                style: dict | None = None):
+    """Yield text pieces as the model writes them (Qwen3.5-4B, thinking off by default).
+    style: extra writing options for the brain, e.g. {"logit_bias": [...], "contrastive": {"beta": 0.5}} (atlas/style.py);
+    llama-server ignores "contrastive", so the fallback engine still works."""
+    style = style or {}
     with model_lock:
         try:
             full = _saved_reading_prompt(messages, think)
@@ -162,7 +169,7 @@ def stream_chat(messages: list[dict], max_tokens: int = 1500, temperature: float
             full = None
         if full is not None:
             body = {"prompt": full, "n_predict": max_tokens, "temperature": temperature, "top_p": 0.8, "top_k": 20,
-                    "stream": True, "cache_prompt": True}
+                    "stream": True, "cache_prompt": True, **style}
             req = urllib.request.Request(LLM + "/completion", json.dumps(body).encode(), {"Content-Type": "application/json"})
             with urllib.request.urlopen(req, timeout=1800) as r:
                 for raw in r:
@@ -178,12 +185,13 @@ def stream_chat(messages: list[dict], max_tokens: int = 1500, temperature: float
                     if d.get("stop"):
                         break
             return
-    yield from _stream_chat_plain(messages, max_tokens, temperature, think)
+    yield from _stream_chat_plain(messages, max_tokens, temperature, think, style)
 
 
-def _stream_chat_plain(messages: list[dict], max_tokens: int = 1500, temperature: float = 0.7, think: bool = False):
+def _stream_chat_plain(messages: list[dict], max_tokens: int = 1500, temperature: float = 0.7, think: bool = False,
+                       style: dict | None = None):
     body = {"messages": messages, "max_tokens": max_tokens, "temperature": temperature, "top_p": 0.8, "top_k": 20,
-            "stream": True, "chat_template_kwargs": {"enable_thinking": think}}
+            "stream": True, "chat_template_kwargs": {"enable_thinking": think}, **(style or {})}
     req = urllib.request.Request(LLM + "/v1/chat/completions", json.dumps(body).encode(),
                                  {"Content-Type": "application/json"})
     with model_lock:

@@ -52,6 +52,25 @@ def mask_bits(mask: bytes, n: int):
     return np.unpackbits(np.frombuffer(mask, dtype=np.uint8), bitorder="little")[:n].astype(bool)
 
 
+def apply_bias(x, sampling: dict):
+    """Word penalties (numpy scores). _bias: {token: bias}; _seq_bias: [(first pieces, last piece, bias)] for words
+    written in several pieces, applied to the last piece when the text so far ends with the first ones."""
+    import numpy as np
+    b, seq = sampling.get("_bias"), sampling.get("_seq_bias")
+    if not b and not seq:
+        return x
+    x = np.array(x, dtype=np.float64).reshape(-1)
+    if b:
+        x[np.fromiter(b.keys(), dtype=np.int64)] += np.fromiter(b.values(), dtype=np.float64)
+    if seq:
+        ctx = sampling.get("_ctx") or []
+        tail = tuple(ctx[-4:])
+        for head, last, bias in seq:
+            if len(head) <= len(tail) and tail[len(tail) - len(head):] == head:
+                x[last] += bias
+    return x
+
+
 class Engine:
     vocab_size = 0
     eos: set = set()
@@ -75,6 +94,7 @@ class Engine:
         """Choose the next token from numpy scores (fakes use this; MLXEngine has its own)."""
         import numpy as np
         x = np.asarray(logits, dtype=np.float64).reshape(-1)
+        x = apply_bias(x, sampling)
         if mask is not None:
             x = np.where(mask_bits(mask, x.size), x, -np.inf)
         t = float(sampling.get("temperature", 0) or 0)
@@ -101,6 +121,7 @@ class Engine:
         logits = self.forward(cache, feed)
         for _ in range(max_tokens):
             tok = self.pick(logits, sampling)
+            sampling.setdefault("_ctx", []).append(tok)
             logits = self.forward(cache, [tok])
             yield tok
 
@@ -165,6 +186,9 @@ class MLXEngine(Engine):
         if sampling.get("seed") is not None and not sampling.get("_seeded"):
             mx.random.seed(int(sampling["seed"]))
             sampling["_seeded"] = True
+        if sampling.get("_bias"):
+            ids = list(sampling["_bias"].keys())
+            logits = logits.at[..., mx.array(ids)].add(mx.array(list(sampling["_bias"].values()), dtype=logits.dtype))
         if mask is not None:
             allowed = mx.array(mask_bits(mask, logits.shape[-1]))
             logits = mx.where(allowed, logits, mx.array(-float("inf"), dtype=logits.dtype))
@@ -181,6 +205,8 @@ class MLXEngine(Engine):
             v = sampling.get("repeat_penalty" if key == "repetition_penalty" else key)
             if v and float(v) not in (0.0, 1.0 if key == "repetition_penalty" else 0.0):
                 procs = (procs or []) + self._make_procs(**{key: float(v)})
+        if sampling.get("_bias"):
+            procs = (procs or []) + self._make_procs(logit_bias=dict(sampling["_bias"]))
         for tok, _ in self._generate_step(mx.array(feed), self.model, max_tokens=max_tokens, sampler=self._sampler(sampling),
                                           logits_processors=procs, prompt_cache=cache, prefill_step_size=PREFILL_STEP):
             yield int(tok)
@@ -219,9 +245,13 @@ class LlamaCppEngine(Engine):
     n_slots = 1
     state_ext = ".state"
 
-    def __init__(self, model_path: str, tokenizer_json: str | None = None, n_ctx: int = 8192, threads: int = 2):
+    def __init__(self, model_path: str, tokenizer_json: str | None = None, n_ctx: int = 8192, threads: int = 2,
+                 small_path: str | None = None):
         from atlas.llamalib import Model
         self.m = Model(model_path, gpu_layers=99, n_ctx=n_ctx, threads=threads)
+        self.small_path = small_path if small_path and Path(small_path).is_file() else None
+        self.small, self._small_tokens, self._pool = None, [], None
+        self._small_last = None
         self.model_id = Path(model_path).name
         self.vocab_size = self.m.n_vocab
         self.eos = {t for t in range(self.vocab_size) if self.m.is_end(t)}
@@ -251,6 +281,53 @@ class LlamaCppEngine(Engine):
         if cache is not self.current:
             raise RuntimeError("this memory is no longer loaded")
         return self.m.eval(list(tokens))
+
+    def can_contrast(self) -> bool:
+        return self.small_path is not None
+
+    def _small_eval(self, context: list[int]):
+        """The small model reads the same tokens (continuing when the context only grew)."""
+        k = len(self._small_tokens)
+        if k and context[:k] == self._small_tokens:
+            new = context[k:]
+        else:
+            self.small.reset()
+            new = context
+        self._small_tokens = list(context)
+        return self.small.eval(new) if new else self._small_last
+
+    def stream(self, cache, feed, sampling, max_tokens):
+        c = sampling.get("_contrast")
+        if not c or not self.can_contrast():
+            yield from Engine.stream(self, cache, feed, sampling, max_tokens)
+            return
+        # contrastive writing (2026-12-11): among words the brain finds plausible, prefer those the small "generic"
+        # model does not predict: (1+b)*brain - b*small. Brain on the card and small model on the CPU run at once.
+        import numpy as np
+        from concurrent.futures import ThreadPoolExecutor
+        from atlas.llamalib import Model
+        if self.small is None:
+            self.small = Model(self.small_path, gpu_layers=0, n_ctx=8192, threads=4)
+            self._pool = ThreadPoolExecutor(1)
+        beta, log_alpha = float(c.get("beta", 0.5)), float(np.log(float(c.get("alpha", 0.1))))
+        context = list(sampling.get("_context") or feed)
+        fs = self._pool.submit(self._small_eval, context)
+        lb = self.forward(cache, feed)
+        ls = self._small_last = fs.result()
+        plain = {k: v for k, v in sampling.items() if k not in ("_bias", "_seq_bias")}
+        for _ in range(max_tokens):
+            lbb = apply_bias(lb, sampling)          # penalties first, so a lowered word is not "the only plausible one"
+            x = np.full(lbb.shape, -np.inf)
+            keep = np.flatnonzero(lbb >= lbb.max() + log_alpha)
+            x[keep] = (1 + beta) * lbb[keep] - beta * ls[keep]
+            tok = self.pick(x, plain)
+            context.append(tok)
+            sampling.setdefault("_ctx", []).append(tok)
+            plain["_rng"] = sampling.get("_rng", plain.get("_rng"))
+            fs = self._pool.submit(self._small_eval, list(context))
+            lb = self.forward(cache, [tok])
+            ls = self._small_last = fs.result()
+            yield tok
 
     def save(self, path, cache, meta):
         if cache is not self.current:
@@ -400,6 +477,12 @@ class Brain:
             raise BadRequest("empty prompt")
         e = self.engine
         sampling = {**DEFAULTS, **(sampling or {})}
+        if sampling.get("logit_bias"):
+            sampling["_bias"], sampling["_seq_bias"] = self._bias(sampling.pop("logit_bias"))
+        sampling.pop("logit_bias", None)
+        c = sampling.pop("contrastive", None)
+        if c and getattr(e, "can_contrast", lambda: False)():
+            sampling["_contrast"] = c if isinstance(c, dict) else {"beta": float(c)}
         n_predict = MAX_TOKENS if n_predict is None or int(n_predict) < 0 else int(n_predict)
         matcher = self.grammars.matcher(gbnf, schema) if (gbnf or schema is not None) and n_predict > 0 else None
         with self.lock:
@@ -424,6 +507,8 @@ class Brain:
                     slot.tokens = slot.tokens + feed
                     t_first = time.perf_counter()
                 elif matcher is None:
+                    sampling["_context"] = slot.tokens + feed
+                    sampling["_ctx"] = list(sampling["_context"][-8:])
                     it = e.stream(slot.cache, feed, sampling, n_predict)
                     slot.tokens = slot.tokens + feed
                     for tok in it:                       # each token here is already in the model's memory
@@ -489,6 +574,24 @@ class Brain:
                     "tokens_evaluated": len(prompt), "tokens_cached": cached, "stop_type": "eos" if reason == "stop" else "limit",
                     "finish_reason": reason, "truncated": False, "timings": timings}
 
+    def _bias(self, raw):
+        """llama-server's logit_bias: [[token id or text, bias], ...] or {"text": bias}; bias false = never write it.
+        A one-piece text is lowered directly. A text of 2-4 pieces is lowered at its last piece, only right after its
+        first pieces (so common word starts like "am" in "amazing" stay free). Returns (single, sequences)."""
+        items = raw.items() if isinstance(raw, dict) else raw
+        out, seq = {}, []
+        for item in items:
+            key, b = item[0], item[1]
+            b = -1e9 if b is False else float(b)
+            ids = [key] if isinstance(key, int) else self.engine.encode(str(key))
+            if not ids or not all(0 <= i < self.engine.vocab_size for i in ids):
+                continue
+            if len(ids) == 1:
+                out[ids[0]] = out.get(ids[0], 0.0) + b
+            elif len(ids) <= 4:
+                seq.append((tuple(ids[:-1]), ids[-1], b))
+        return out, seq
+
     # --- saved reading -----------------------------------------------------------------------------------------
     def _file(self, filename: str) -> Path:
         if not self.slot_dir:
@@ -531,7 +634,8 @@ class Brain:
 # Chat helpers
 # ---------------------------------------------------------------------------------------------------------------
 def sampling_from(body: dict) -> dict:
-    keys = ("temperature", "top_p", "top_k", "min_p", "seed", "presence_penalty", "repeat_penalty", "frequency_penalty")
+    keys = ("temperature", "top_p", "top_k", "min_p", "seed", "presence_penalty", "repeat_penalty", "frequency_penalty",
+            "logit_bias", "contrastive")
     return {k: body[k] for k in keys if body.get(k) is not None}
 
 
@@ -745,10 +849,11 @@ def main(argv=None) -> int:
     ap.add_argument("--engine", choices=["mlx", "llamacpp"], default="mlx")
     ap.add_argument("--tokenizer", default=None, help="tokenizer.json for grammar answers (llamacpp engine)")
     ap.add_argument("--ctx-size", "-c", type=int, default=8192)
+    ap.add_argument("--small", default=None, help="small model GGUF for contrastive writing (llamacpp engine)")
     a = ap.parse_args(argv)
     t0 = time.time()
     print("loading %s ..." % a.model, flush=True)
-    engine = MLXEngine(a.model) if a.engine == "mlx" else LlamaCppEngine(a.model, a.tokenizer, a.ctx_size)
+    engine = MLXEngine(a.model) if a.engine == "mlx" else LlamaCppEngine(a.model, a.tokenizer, a.ctx_size, small_path=a.small)
     print("model ready in %.1f s (vocab %d)" % (time.time() - t0, engine.vocab_size), flush=True)
     httpd = serve(Brain(engine, Path(a.slot_save_path) if a.slot_save_path else None), a.host, a.port)
     print("listening on http://%s:%d" % (a.host, a.port), flush=True)
